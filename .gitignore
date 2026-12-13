@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+dist/
+build/
+*.egg-info/
+
+# Secrets and local config
+.env
+.env.*
+!.env.example
+
+# Local copies of the tutorial and PocketFlow (study material, see docs/phases/00-setup.md)
+reference/
+
+# Generated output
+output.html
+*.log
+
+# OS / editor
+.DS_Store
+.vscode/
+.idea/

@@ -1,0 +1,144 @@
+diff --git a/utils/call_llm.py b/utils/call_llm.py
+index 49225c0..25d6a85 100644
+--- a/utils/call_llm.py
++++ b/utils/call_llm.py
+@@ -1,19 +1,13 @@
+-from anthropic import AnthropicVertex
+-import os
++"""Tutorial shim: reuse the project's configurable call_llm instead of AnthropicVertex."""
+ 
+-def call_llm(prompt: str) -> str:
+-    client = AnthropicVertex(
+-        region=os.getenv("ANTHROPIC_REGION", "us-east5"),
+-        project_id=os.getenv("ANTHROPIC_PROJECT_ID", "")
+-    )
+-    response = client.messages.create(
+-        max_tokens=1024,
+-        messages=[{"role": "user", "content": prompt}],
+-        model="claude-3-7-sonnet@20250219"
+-    )
+-    return response.content[0].text
++import sys
++from pathlib import Path
++
++sys.path.insert(0, str(Path(__file__).resolve().parents[3]))  # project root
++
++from app.utils.call_llm import call_llm  # noqa: E402
++
++__all__ = ["call_llm"]
+ 
+ if __name__ == "__main__":
+-    test_prompt = "Hello, how are you?"
+-    response = call_llm(test_prompt)
+-    print(f"Test successful. Response: {response}")
++    print(call_llm("Hello, how are you?"))
+diff --git a/utils/youtube_processor.py b/utils/youtube_processor.py
+index b4fac10..a9b1df8 100644
+--- a/utils/youtube_processor.py
++++ b/utils/youtube_processor.py
+@@ -1,47 +1,81 @@
++"""YouTube utilities for the tutorial, updated to youtube-transcript-api 1.x.
++
++Changes from the original:
++- `YouTubeTranscriptApi.get_transcript()` (removed in 1.0) -> instance method `fetch()`.
++- Language fallback: try the preferred languages, then any available transcript.
++- Title from the oEmbed endpoint instead of scraping the <title> tag.
++"""
++
+ import re
++
+ import requests
+-from bs4 import BeautifulSoup
+-from youtube_transcript_api import YouTubeTranscriptApi
++from youtube_transcript_api import NoTranscriptFound, YouTubeTranscriptApi
++
++PREFERRED_LANGUAGES = ("en", "it")
++
+ 
+ def extract_video_id(url):
+     """Extract YouTube video ID from URL"""
+-    pattern = r'(?:v=|\/)([0-9A-Za-z_-]{11})'
++    pattern = r"(?:v=|\/)([0-9A-Za-z_-]{11})"
+     match = re.search(pattern, url)
+     return match.group(1) if match else None
+ 
++
++def get_title(video_id):
++    """Get the video title from YouTube's public oEmbed endpoint (no API key)."""
++    response = requests.get(
++        "https://www.youtube.com/oembed",
++        params={"url": f"https://www.youtube.com/watch?v={video_id}", "format": "json"},
++        timeout=10,
++    )
++    response.raise_for_status()
++    return response.json()["title"]
++
++
++def get_transcript(video_id, languages=PREFERRED_LANGUAGES):
++    """Return (text, language_code). Prefer `languages`, else the first available."""
++    api = YouTubeTranscriptApi()
++    try:
++        fetched = api.fetch(video_id, languages=languages)
++    except NoTranscriptFound:
++        transcript = next(iter(api.list(video_id)))
++        fetched = transcript.fetch()
++    text = " ".join(snippet.text for snippet in fetched)
++    return text, fetched.language_code
++
++
+ def get_video_info(url):
+     """Get video title, transcript and thumbnail"""
+     video_id = extract_video_id(url)
+     if not video_id:
+         return {"error": "Invalid YouTube URL"}
+-    
++
+     try:
+-        # Get title using BeautifulSoup
+-        response = requests.get(url)
+-        soup = BeautifulSoup(response.text, 'html.parser')
+-        title_tag = soup.find('title')
+-        title = title_tag.text.replace(" - YouTube", "")
+-        
+-        # Get thumbnail
++        title = get_title(video_id)
+         thumbnail_url = f"https://img.youtube.com/vi/{video_id}/maxresdefault.jpg"
+-        
+-        # Get transcript
+-        transcript_list = YouTubeTranscriptApi.get_transcript(video_id)
+-        transcript = " ".join([entry["text"] for entry in transcript_list])
+-        
++        transcript, language = get_transcript(video_id)
++
+         return {
+             "title": title,
+             "transcript": transcript,
++            "language": language,
+             "thumbnail_url": thumbnail_url,
+-            "video_id": video_id
++            "video_id": video_id,
+         }
+     except Exception as e:
+-        return {"error": str(e)}
++        return {"error": f"{type(e).__name__}: {e}"}
++
+ 
+ if __name__ == "__main__":
+-    test_url = "https://www.youtube.com/watch?v=_1f-o0nqpEI&t"
++    import sys
++
++    test_url = sys.argv[1] if len(sys.argv) > 1 else "https://www.youtube.com/watch?v=_1f-o0nqpEI&t"
+     result = get_video_info(test_url)
+-    print(f"Title: {result.get('title')}")
+-    print(f"Transcript: {result.get('transcript', '')[:150]}...") 
+-    print(f"Thumbnail URL: {result.get('thumbnail_url')}")
+-    print(f"Video ID: {result.get('video_id')}")
+\ No newline at end of file
++    if "error" in result:
++        print(f"Error: {result['error']}")
++    else:
++        print(f"Title: {result['title']}")
++        print(f"Language: {result['language']}")
++        print(f"Transcript ({len(result['transcript'])} chars): {result['transcript'][:150]}...")
++        print(f"Thumbnail URL: {result['thumbnail_url']}")
++        print(f"Video ID: {result['video_id']}")
