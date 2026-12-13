@@ -26,3 +26,7 @@ output.html
 .DS_Store
 .vscode/
 .idea/
+
+# Output of experiments/measure_summary_cost.py
+experiments/output/
+

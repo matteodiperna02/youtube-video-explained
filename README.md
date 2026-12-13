@@ -2,7 +2,7 @@
 
 Turn any YouTube video into a clear, structured report: preview, title, description and full summary. Built step by step with PocketFlow (LLM workflows), Python, MySQL and FastAPI. Users keep a history of analyzed videos. The repo documents every phase, from analysis to deploy.
 
-> Status: **Phase 0 done** (setup and PocketFlow study). Next: Phase 1, requirements analysis.
+> Status: **Phase 2 done** (system design: [design doc](docs/design.md), [architecture](docs/architecture.md)). Next: Phase 3, core backend (CLI).
 
 ## Phases
 
@@ -11,8 +11,8 @@ Each phase has a page in [`docs/phases/`](docs/phases/) and a git tag. The full 
 | # | Phase | Status | Docs |
 | --- | --- | --- | --- |
 | 0 | Setup and PocketFlow study | Done | [00-setup](docs/phases/00-setup.md) |
-| 1 | Requirements analysis | To do | |
-| 2 | System design | To do | |
+| 1 | Requirements analysis | Done | [01-analisi](docs/phases/01-analisi.md) |
+| 2 | System design | Done | [02-design](docs/phases/02-design.md) |
 | 3 | Core backend (CLI) | To do | |
 | 4 | Summary quality and Map-Reduce | To do | |
 | 5 | MySQL, accounts and history | To do | |

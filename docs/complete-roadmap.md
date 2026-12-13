@@ -64,7 +64,7 @@ L'obiettivo è un'applicazione che, dato un URL YouTube, genera un report comple
 
 ## Stack tecnologico proposto
 
-Tutto in Python, per restare vicini al tutorial e concentrare lo sforzo su PocketFlow; le scelte vanno confermate nella Fase 1.
+Tutto in Python, per restare vicini al tutorial e concentrare lo sforzo su PocketFlow. Stack confermato nella Fase 1 ([01-analisi.md](phases/01-analisi.md)): MySQL 8, riassunti in italiano o inglese a scelta dell'utente, video fino a 3 ore.
 
 | Livello | Scelta proposta | Perché |
 | --- | --- | --- |
@@ -101,26 +101,28 @@ Criterio di uscita: il tutorial originale gira in locale e sai spiegare il ciclo
 
 ### Fase 1: Analisi dei requisiti
 
-- [ ] 1.1 Scrivere il problema dal punto di vista dell'utente e 3-5 user story (es. "come utente voglio ritrovare un riassunto già fatto").
-- [ ] 1.2 Requisiti funzionali: input (URL nei vari formati: watch, youtu.be, shorts), output del report, storico, account.
-- [ ] 1.3 Requisiti non funzionali: tempo massimo di elaborazione, costo per video, lingue supportate, lunghezza massima del video.
-- [ ] 1.4 Casi limite: video senza sottotitoli, privati, con restrizioni di età, live, molto lunghi (oltre 3 ore), URL non validi.
-- [ ] 1.5 Riassumere a mano 2 video (uno breve, uno lungo) per capire che cosa rende "buono" un riassunto e fissare il formato del report.
-- [ ] 1.6 Confermare lo stack e decidere: MySQL o alternativa, lingua dei riassunti (italiano, lingua del video o scelta dell'utente).
+- [x] 1.1 Scrivere il problema dal punto di vista dell'utente e 3-5 user story (es. "come utente voglio ritrovare un riassunto già fatto").
+- [x] 1.2 Requisiti funzionali: input (URL nei vari formati: watch, youtu.be, shorts), output del report, storico, account.
+- [x] 1.3 Requisiti non funzionali: tempo massimo di elaborazione, costo per video, lingue supportate, lunghezza massima del video.
+- [x] 1.4 Casi limite: video senza sottotitoli, privati, con restrizioni di età, live, molto lunghi (oltre 3 ore), URL non validi.
+- [x] 1.5 Riassumere a mano 2 video (uno breve, uno lungo) per capire che cosa rende "buono" un riassunto e fissare il formato del report.
+- [x] 1.6 Confermare lo stack e decidere: MySQL o alternativa, lingua dei riassunti (italiano, lingua del video o scelta dell'utente).
 
 Criterio di uscita: `docs/phases/01-analisi.md` con requisiti, casi limite e formato del report approvati.
 
 ### Fase 2: Design del sistema
 
-- [ ] 2.1 Scrivere `docs/design.md` seguendo la guida "Agentic Coding" di PocketFlow.
-- [ ] 2.2 Disegnare il flow in Mermaid: `ValidateURL → FetchMetadata → FetchTranscript → ChunkTranscript → SummarizeChunks (BatchNode) → CombineSummary → RenderReport`, con il ramo `cached` che salta l'elaborazione.
-- [ ] 2.3 Definire lo shared store (chiavi, tipi, chi le scrive e chi le legge).
-- [ ] 2.4 Elencare le utility con input, output e motivo: `call_llm`, `get_video_metadata`, `get_transcript`, `chunk_text`, `render_report`.
-- [ ] 2.5 Progettare ogni nodo: tipo, `prep`, `exec`, `post`, retry e fallback.
-- [ ] 2.6 Bozza dello schema dati (utenti, video, report, richieste) e del formato JSON del report.
-- [ ] 2.7 Disegno dell'architettura a strati: core (PocketFlow), persistenza, CLI, API, web.
+- [x] 2.1 Scrivere `docs/design.md` seguendo la guida "Agentic Coding" di PocketFlow.
+- [x] 2.2 Disegnare il flow in Mermaid: `ValidateURL → FetchMetadata → FetchTranscript → ChunkTranscript → SummarizeChunks (BatchNode) → CombineSummary → RenderReport`, con il ramo `cached` che salta l'elaborazione.
+- [x] 2.3 Definire lo shared store (chiavi, tipi, chi le scrive e chi le legge).
+- [x] 2.4 Elencare le utility con input, output e motivo: `call_llm`, `get_video_metadata`, `get_transcript`, `chunk_text`, `render_report`.
+- [x] 2.5 Progettare ogni nodo: tipo, `prep`, `exec`, `post`, retry e fallback.
+- [x] 2.6 Bozza dello schema dati (utenti, video, report, richieste) e del formato JSON del report.
+- [x] 2.7 Disegno dell'architettura a strati: core (PocketFlow), persistenza, CLI, API, web.
 
 Criterio di uscita: design doc completo; nessun codice applicativo ancora scritto.
+
+Risultato: [design.md](design.md), [architecture.md](architecture.md), [phases/02-design.md](phases/02-design.md). Il flow finale differisce da quello del punto 2.2 (cache prima dei metadati, rami `single`/`multi`, `BuildReport` e `SaveReport`): motivi in [design.md, sezione 2.2](design.md#22-differenze-rispetto-alla-roadmap).
 
 ### Fase 3: Backend core da riga di comando
 
