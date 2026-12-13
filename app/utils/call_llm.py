@@ -1,60 +1,58 @@
-"""Single entry point for LLM calls.
+"""Single entry point for LLM calls (OpenAI, Responses API).
 
-Nodes only ever call `call_llm(prompt)`: model and effort come from environment
-variables (see .env.example), so the provider settings can change without touching
+Nodes only ever call `call_llm(prompt)`: the model and reasoning effort come from
+environment variables (see .env.example), so they can change without touching
 any node.
 """
 
 import os
 
-import anthropic
 from dotenv import load_dotenv
+from openai import OpenAI
 
 load_dotenv()
 
-DEFAULT_MODEL = "claude-opus-5-5"
-DEFAULT_EFFORT = "medium"  # low | medium | high | xhigh | max
-FALLBACK_BETA = "server-side-fallback-2026-07-01"
+DEFAULT_MODEL = "gpt-5.4-mini"
 
 
 class LLMError(RuntimeError):
-    """The model answered, but not with usable text (refusal or truncated output)."""
+    """The model answered, but not with usable text (truncated or empty output)."""
 
 
-_client: anthropic.Anthropic | None = None
+_client: OpenAI | None = None
 
 
-def _get_client() -> anthropic.Anthropic:
-    # Credentials: ANTHROPIC_API_KEY (or an `ant auth login` profile).
+def _get_client() -> OpenAI:
+    # Reads OPENAI_API_KEY from the environment (.env).
     global _client
     if _client is None:
-        _client = anthropic.Anthropic()
+        _client = OpenAI()
     return _client
 
 
-def call_llm(prompt: str, *, system: str | None = None, max_tokens: int = 16000) -> str:
+def call_llm(prompt: str, *, system: str | None = None, max_output_tokens: int = 16000) -> str:
     """Send one user prompt and return the model's text answer."""
     kwargs = {}
     if system:
-        kwargs["system"] = system
+        kwargs["instructions"] = system
+    effort = os.getenv("LLM_REASONING_EFFORT")  # only for reasoning models (gpt-5.x)
+    if effort:
+        kwargs["reasoning"] = {"effort": effort}
 
-    response = _get_client().beta.messages.create(
+    response = _get_client().responses.create(
         model=os.getenv("LLM_MODEL", DEFAULT_MODEL),
-        max_tokens=max_tokens,
-        output_config={"effort": os.getenv("LLM_EFFORT", DEFAULT_EFFORT)},
-        # If a safety classifier declines, the API retries on a fallback model.
-        betas=[FALLBACK_BETA],
-        fallbacks="default",
-        messages=[{"role": "user", "content": prompt}],
+        input=prompt,
+        max_output_tokens=max_output_tokens,
         **kwargs,
     )
 
-    if response.stop_reason == "refusal":
-        raise LLMError(f"Request refused: {response.stop_details}")
-    if response.stop_reason == "max_tokens":
-        raise LLMError(f"Output truncated at max_tokens={max_tokens}")
-
-    return "".join(block.text for block in response.content if block.type == "text")
+    # Raising (instead of returning partial text) lets PocketFlow's max_retries kick in.
+    if response.status == "incomplete":
+        raise LLMError(f"Incomplete response: {response.incomplete_details}")
+    text = response.output_text
+    if not text.strip():
+        raise LLMError("Empty response")
+    return text
 
 
 if __name__ == "__main__":

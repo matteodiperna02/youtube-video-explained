@@ -2,7 +2,7 @@
 
 Turn any YouTube video into a clear, structured report: preview, title, description and full summary. Built step by step with PocketFlow (LLM workflows), Python, MySQL and FastAPI. Users keep a history of analyzed videos. The repo documents every phase, from analysis to deploy.
 
-> Status: **Phase 0, setup and PocketFlow study.** The application itself doesn't exist yet.
+> Status: **Phase 0 done** (setup and PocketFlow study). Next: Phase 1, requirements analysis.
 
 ## Phases
 
@@ -10,7 +10,7 @@ Each phase has a page in [`docs/phases/`](docs/phases/) and a git tag. The full 
 
 | # | Phase | Status | Docs |
 | --- | --- | --- | --- |
-| 0 | Setup and PocketFlow study | In progress | [00-setup](docs/phases/00-setup.md) |
+| 0 | Setup and PocketFlow study | Done | [00-setup](docs/phases/00-setup.md) |
 | 1 | Requirements analysis | To do | |
 | 2 | System design | To do | |
 | 3 | Core backend (CLI) | To do | |
@@ -28,7 +28,7 @@ Requires [uv](https://docs.astral.sh/uv/) (it installs Python 3.12 for you).
 
 ```bash
 uv sync                      # create .venv and install dependencies
-cp .env.example .env         # then set ANTHROPIC_API_KEY
+cp .env.example .env         # then set OPENAI_API_KEY
 uv run pytest                # run the tests
 uv run python -m app.utils.call_llm                       # test LLM call
 uv run python experiments/branching_flow.py <youtube-url>  # PocketFlow exercise

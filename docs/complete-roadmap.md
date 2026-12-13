@@ -70,7 +70,7 @@ Tutto in Python, per restare vicini al tutorial e concentrare lo sforzo su Pocke
 | --- | --- | --- |
 | Linguaggio | Python 3.12 | Lo stesso del tutorial e di PocketFlow |
 | Orchestrazione LLM | PocketFlow 0.0.3 | È l'obiettivo di apprendimento |
-| LLM | Claude o OpenAI tramite `call_llm()` configurabile | Si cambia provider senza toccare i nodi |
+| LLM | OpenAI (Responses API, default `gpt-5.4-mini`) tramite `call_llm()` configurabile | Scelto nella Fase 0; modello ed effort si cambiano da `.env` senza toccare i nodi |
 | Transcript | `youtube-transcript-api` 1.x | Gratuito, niente API key |
 | Metadati (titolo, descrizione, durata) | YouTube Data API v3 (in alternativa `yt-dlp`) | Dati ufficiali, inclusa la descrizione |
 | CLI | `argparse` o Typer | Semplice, già nel tutorial |
@@ -91,11 +91,11 @@ La roadmap ha 11 fasi in sequenza: il backend da riga di comando è completo e t
 
 ### Fase 0: Preparazione e studio di PocketFlow
 
-- [ ] 0.1 Leggere il codice di PocketFlow (`pocketflow/__init__.py`, circa 100 righe) e la [documentazione](https://the-pocket.github.io/PocketFlow/): Node, Flow, shared store, Batch, Async.
-- [ ] 0.2 Clonare il tutorial, aggiornare `youtube_processor.py` alla nuova API di `youtube-transcript-api` e farlo girare su 2-3 video.
-- [ ] 0.3 Scrivere un mini-esercizio: un Flow con 2 nodi e un ramo condizionale (azione diversa da `default`).
-- [ ] 0.4 Preparare la repo: `README.md` iniziale, licenza MIT, `.gitignore`, `.env.example`, struttura delle cartelle, ambiente virtuale.
-- [ ] 0.5 Scegliere il provider LLM e verificare `call_llm()` con una chiamata di prova.
+- [x] 0.1 Leggere il codice di PocketFlow (`pocketflow/__init__.py`, circa 100 righe) e la [documentazione](https://the-pocket.github.io/PocketFlow/): Node, Flow, shared store, Batch, Async.
+- [x] 0.2 Clonare il tutorial, aggiornare `youtube_processor.py` alla nuova API di `youtube-transcript-api` e farlo girare su 2-3 video.
+- [x] 0.3 Scrivere un mini-esercizio: un Flow con 2 nodi e un ramo condizionale (azione diversa da `default`).
+- [x] 0.4 Preparare la repo: `README.md` iniziale, licenza MIT, `.gitignore`, `.env.example`, struttura delle cartelle, ambiente virtuale.
+- [x] 0.5 Scegliere il provider LLM e verificare `call_llm()` con una chiamata di prova.
 
 Criterio di uscita: il tutorial originale gira in locale e sai spiegare il ciclo `prep → exec → post`.
 
