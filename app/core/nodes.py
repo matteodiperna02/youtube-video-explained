@@ -7,16 +7,19 @@ Error strategy (design.md, section 6.1):
   so they are never retried (e.g. no new YouTube request after `youtube_blocked`).
 """
 
+import asyncio
 import logging
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
-from pocketflow import Node
+from pocketflow import AsyncParallelBatchNode, BatchNode, Node
 
 from app.core.errors import AnalysisError
 from app.core.prompts import (
+    COMBINE,
     LANGUAGE_NAMES,
     PROMPT_VERSION,
+    SUMMARIZE_CHUNK,
     SUMMARIZE_LOW_SPEECH,
     SUMMARIZE_WHOLE,
     SYSTEM,
@@ -25,6 +28,7 @@ from app.core.prompts import (
 )
 from app.core.schemas import (
     Chunk,
+    ChunkNotes,
     Report,
     ReportMeta,
     ReportSummary,
@@ -34,8 +38,8 @@ from app.core.schemas import (
     VideoInfo,
 )
 from app.db.stores import ReportStore, TranscriptStore, report_key
-from app.utils.call_llm import call_llm_structured
-from app.utils.chunking import format_timestamp, single_chunk, snap_to_marker
+from app.utils.call_llm import acall_llm_structured, call_llm_structured
+from app.utils.chunking import chunk_transcript, format_timestamp, snap_to_marker
 from app.utils.language import foreign_script_words
 from app.utils.render import render_report
 from app.utils.youtube import fetch_transcript, get_video_metadata, parse_video_url
@@ -180,7 +184,12 @@ class FetchTranscript(Node):
 
 
 class ChunkTranscript(Node):
-    """Phase 3: the whole transcript is one chunk (Map-Reduce, `multi`, is Phase 4)."""
+    """Split the transcript: one chunk -> "single", more chunks -> "multi" (Map-Reduce)."""
+
+    def __init__(self, max_tokens: int = 6000, overlap_seconds: int = 30, **kwargs):
+        super().__init__(**kwargs)
+        self.max_tokens = max_tokens
+        self.overlap_seconds = overlap_seconds
 
     def prep(self, shared):
         return shared["transcript"]
@@ -188,12 +197,14 @@ class ChunkTranscript(Node):
     def exec(self, transcript: Transcript):
         if not transcript.segments:
             return Failure(AnalysisError("no_transcript", detail="empty transcript"))
-        return [single_chunk(transcript.segments)]
+        return chunk_transcript(transcript.segments, self.max_tokens, self.overlap_seconds)
 
     def post(self, shared, prep_res, exec_res):
         shared["chunks"] = _raise_if_failure(exec_res)
-        logger.info("Chunks: %d (~%d tokens)", len(exec_res), sum(c.tokens for c in exec_res))
-        return "single"
+        logger.info(
+            "Chunks: %d (%s tokens)", len(exec_res), "+".join(str(c.tokens) for c in exec_res)
+        )
+        return "single" if len(exec_res) == 1 else "multi"
 
 
 def validate_summary(summary: Summary, markers: list[int], low_speech: bool) -> Summary:
@@ -213,6 +224,7 @@ def validate_summary(summary: Summary, markers: list[int], low_speech: bool) -> 
         problems.append(f"words in another script: {foreign[:5]}")
 
     if problems:
+        logger.warning("Invalid summary (will retry): %s", "; ".join(problems))
         raise ValueError("Invalid summary: " + "; ".join(problems))
 
     # Timestamps come from the transcript, not from the model (RNF, Phase 1 section 7).
@@ -266,6 +278,194 @@ class SummarizeWhole(Node):
             usage.input_tokens,
             usage.output_tokens,
             usage.cost_usd,
+        )
+
+
+def validate_notes(notes: ChunkNotes, chunk: Chunk) -> ChunkNotes:
+    """Check the notes of one chunk; raise ValueError (-> retry) if not acceptable."""
+    problems = []
+    # The prompt asks for 1-4; up to 6 is accepted (notes are only an intermediate step).
+    if not 1 <= len(notes.sections) <= 6:
+        problems.append(f"{len(notes.sections)} sections (expected 1-6)")
+    if any(not s.title.strip() or not s.content.strip() for s in notes.sections):
+        problems.append("empty section title or content")
+    texts = [*notes.key_facts] + [t for s in notes.sections for t in (s.title, s.content)]
+    foreign = foreign_script_words(" ".join(texts))
+    if foreign:
+        problems.append(f"words in another script: {foreign[:5]}")
+    if problems:
+        message = f"Invalid notes for chunk {chunk.index}: " + "; ".join(problems)
+        logger.warning("%s (will retry)", message)
+        raise ValueError(message)
+
+    # Timestamps inside the range of this chunk (roadmap 4.5).
+    for section in notes.sections:
+        section.start_seconds = snap_to_marker(section.start_seconds, chunk.markers)
+    notes.sections.sort(key=lambda s: s.start_seconds)
+    return notes
+
+
+def _chunk_items(shared) -> list[dict]:
+    chunks: list[Chunk] = shared["chunks"]
+    video: VideoInfo = shared["video"]
+    system = SYSTEM.format(language=LANGUAGE_NAMES[shared["request"]["language"]])
+    return [
+        {
+            "chunk": chunk,
+            "system": system,
+            "prompt": SUMMARIZE_CHUNK.format(
+                title=video.title,
+                channel=video.channel or "unknown",
+                part=chunk.index + 1,
+                parts=len(chunks),
+                start=format_timestamp(chunk.start_seconds),
+                end=format_timestamp(chunk.end_seconds),
+                transcript=chunk.text,
+            ),
+        }
+        for chunk in chunks
+    ]
+
+
+def _save_notes(shared, results: list[tuple[ChunkNotes, Usage]]) -> None:
+    shared["chunk_notes"] = [notes for notes, _ in results]
+    usage = shared.get("usage", Usage())
+    for _, u in results:
+        usage = usage.add(u)
+    shared["usage"] = usage
+    logger.info(
+        "Map: %d chunks, %d sections; %d+%d tokens",
+        len(results),
+        sum(len(n.sections) for n, _ in results),
+        sum(u.input_tokens for _, u in results),
+        sum(u.output_tokens for _, u in results),
+    )
+
+
+class SummarizeChunks(BatchNode):
+    """Map, sequential: one LLM call per chunk, one after the other."""
+
+    def prep(self, shared):
+        return _chunk_items(shared)
+
+    def exec(self, item):
+        if self.cur_retry:
+            logger.info("Chunk %d attempt %d", item["chunk"].index, self.cur_retry + 1)
+        notes, usage = call_llm_structured(item["prompt"], ChunkNotes, system=item["system"])
+        return validate_notes(notes, item["chunk"]), usage
+
+    def exec_fallback(self, prep_res, exc):
+        raise AnalysisError("summary_failed", detail=repr(exc)) from exc
+
+    def post(self, shared, prep_res, exec_res):
+        _save_notes(shared, exec_res)
+
+
+class SummarizeChunksParallel(AsyncParallelBatchNode):
+    """Map, parallel: chunks summarized concurrently, at most `concurrency` at a time."""
+
+    def __init__(self, concurrency: int = 4, **kwargs):
+        super().__init__(**kwargs)
+        self.concurrency = concurrency
+
+    async def prep_async(self, shared):
+        # The semaphore belongs to the running event loop, so it is made here.
+        semaphore = asyncio.Semaphore(self.concurrency)
+        return [{**item, "semaphore": semaphore} for item in _chunk_items(shared)]
+
+    async def exec_async(self, item):
+        async with item["semaphore"]:
+            notes, usage = await acall_llm_structured(
+                item["prompt"], ChunkNotes, system=item["system"]
+            )
+        return validate_notes(notes, item["chunk"]), usage
+
+    async def exec_fallback_async(self, prep_res, exc):
+        raise AnalysisError("summary_failed", detail=repr(exc)) from exc
+
+    async def post_async(self, shared, prep_res, exec_res):
+        _save_notes(shared, exec_res)
+
+
+def format_notes(chunks: list[Chunk], notes: list[ChunkNotes]) -> str:
+    parts = []
+    for chunk, n in zip(chunks, notes, strict=True):
+        span = f"{format_timestamp(chunk.start_seconds)}-{format_timestamp(chunk.end_seconds)}"
+        lines = [f"PART {chunk.index + 1} ({span})", "Sections:"]
+        lines += [
+            f"[{s.start_seconds}s = {format_timestamp(s.start_seconds)}] {s.title}: {s.content}"
+            for s in n.sections
+        ]
+        if n.key_facts:
+            lines.append("Facts:")
+            lines += [f"- {fact}" for fact in n.key_facts]
+        parts.append("\n".join(lines))
+    return "\n\n".join(parts)
+
+
+def check_coverage(summary: Summary, chunks: list[Chunk]) -> None:
+    """Every chunk must contain the start of a section: no part of the video is lost."""
+    starts = [s.start_seconds for s in summary.sections]
+    missing = [
+        c.index + 1
+        for c in chunks
+        if not any(c.start_seconds <= t <= c.end_seconds for t in starts)
+    ]
+    if missing:
+        message = f"Invalid summary: no section in parts {missing} of {len(chunks)}"
+        logger.warning("%s (will retry)", message)
+        raise ValueError(message)
+
+
+class CombineSummary(Node):
+    """Reduce: one LLM call that merges the notes of all chunks into the Summary."""
+
+    def prep(self, shared):
+        return {
+            "chunks": shared["chunks"],
+            "notes": shared["chunk_notes"],
+            "video": shared["video"],
+            "language": shared["request"]["language"],
+        }
+
+    def exec(self, data):
+        chunks: list[Chunk] = data["chunks"]
+        notes: list[ChunkNotes] = data["notes"]
+        video: VideoInfo = data["video"]
+        duration = video.duration_seconds or chunks[-1].end_seconds
+        prompt = COMBINE.format(
+            title=video.title,
+            channel=video.channel or "unknown",
+            duration=format_timestamp(duration),
+            parts=len(chunks),
+            key_points=key_points_target(duration),
+            sections=section_target(duration),
+            notes=format_notes(chunks, notes),
+        )
+        system = SYSTEM.format(language=LANGUAGE_NAMES[data["language"]])
+        if self.cur_retry:
+            logger.info("Combine attempt %d", self.cur_retry + 1)
+        summary, usage = call_llm_structured(prompt, Summary, system=system)
+        # Valid starts are the starts of the notes' sections (already snapped to markers).
+        markers = sorted({s.start_seconds for n in notes for s in n.sections})
+        summary = validate_summary(summary, markers, low_speech=False)
+        check_coverage(summary, chunks)
+        return summary, usage
+
+    def exec_fallback(self, prep_res, exc):
+        raise AnalysisError("summary_failed", detail=repr(exc)) from exc
+
+    def post(self, shared, prep_res, exec_res):
+        summary, usage = exec_res
+        shared["summary"] = summary
+        shared["low_speech"] = False
+        shared["usage"] = shared.get("usage", Usage()).add(usage)
+        logger.info(
+            "Reduce: %d key points, %d sections; %d+%d tokens",
+            len(summary.key_points),
+            len(summary.sections),
+            usage.input_tokens,
+            usage.output_tokens,
         )
 
 

@@ -18,6 +18,9 @@ class Settings:
     youtube_api_key: str | None
     max_video_seconds: int
     data_dir: Path
+    chunk_max_tokens: int = 6000
+    chunk_overlap_seconds: int = 30
+    map_concurrency: int = 4  # parallel LLM calls in the Map step (1 = sequential BatchNode)
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -30,4 +33,7 @@ class Settings:
             youtube_api_key=os.getenv("YOUTUBE_API_KEY") or None,
             max_video_seconds=int(os.getenv("MAX_VIDEO_SECONDS", "10800")),
             data_dir=data_dir,
+            chunk_max_tokens=int(os.getenv("CHUNK_MAX_TOKENS", "6000")),
+            chunk_overlap_seconds=int(os.getenv("CHUNK_OVERLAP_SECONDS", "30")),
+            map_concurrency=int(os.getenv("MAP_CONCURRENCY", "4")),
         )

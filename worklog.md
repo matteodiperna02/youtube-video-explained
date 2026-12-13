@@ -270,3 +270,98 @@
 - Punto aperto futuro: creare `YOUTUBE_API_KEY` per avere descrizione e controllo della durata prima del transcript.
 - Rileggere "Cosa ho imparato" in `docs/phases/03-backend-cli.md`.
 - Commit e, dopo la prova reale, tag git `v0.3`.
+
+## Fase 4 - Qualità del riassunto e affidabilità del flow (implementata, manca il confronto sui 5 video reali)
+
+**Premesse**
+
+- YouTube blocca ancora l'IP. Alle 18:55 una seconda prova del criterio della Fase 3 ha dato `youtube_blocked`: `list()` funzionava, `fetch()` no. Tutte le prove reali della fase usano un transcript sintetico e non fanno richieste a YouTube.
+- Testo di prova: *The Problems of Philosophy* (Project Gutenberg #5827), diviso in segmenti da 5 secondi a circa 1000 caratteri al minuto. Danno un transcript realistico di 2,5-3 ore.
+
+**Correzione della Fase 3: scelta del transcript**
+
+- `app/utils/youtube.py`, `_pick`: la lingua parlata è quella della traccia generata da YouTube. Si prende la traccia manuale in quella lingua, altrimenti quella generata; senza traccia generata, si sceglie per lingua preferita.
+- Motivo: un video inglese con sottotitoli `it` della community veniva riassunto dalla traduzione.
+- Aggiunti 3 test.
+
+**Chunking (4.1)**
+
+- `app/config.py`: nuovi parametri `CHUNK_MAX_TOKENS` (6000), `CHUNK_OVERLAP_SECONDS` (30) e `MAP_CONCURRENCY` (4); aggiunti anche a `.env.example`.
+- `app/utils/chunking.py`, `chunk_transcript`:
+  - un solo blocco se il testo sta nel limite;
+  - altrimenti calcola prima il numero di blocchi, con la sovrapposizione inclusa, poi crea blocchi della stessa dimensione;
+  - sovrapposizione di circa 30 secondi;
+  - la coda si unisce al blocco precedente solo se resta sotto il limite.
+- Verifiche: 25 min → 2 blocchi, 150 min → 6, 180 min → 7, tutti sotto i 6000 token e bilanciati.
+
+**Map-Reduce (4.2) e prompt (4.3)**
+
+- `app/core/schemas.py`: nuovo modello `ChunkNotes` (sezioni e fatti concreti di un blocco).
+- `app/core/prompts.py`:
+  - nuovi prompt `SUMMARIZE_CHUNK` e `COMBINE` (unione degli argomenti tra le parti, copertura di tutte le parti);
+  - `PROMPT_VERSION = "v2"`;
+  - `section_target` limitato a 12 sezioni.
+- `app/utils/call_llm.py`: nuova `acall_llm_structured` con `AsyncOpenAI`, provata dal vivo ($0,0008).
+- `app/core/nodes.py`:
+  - `ChunkTranscript` usa `chunk_transcript` e restituisce `single` o `multi`;
+  - `SummarizeChunks` (`BatchNode` sequenziale);
+  - `SummarizeChunksParallel` (`AsyncParallelBatchNode`, semaforo creato in `prep_async`);
+  - `CombineSummary`, con le note formattate per parte.
+- `app/core/flow.py`: diventato `AsyncFlow`, con il ramo `chunk - "multi" >> map >> combine >> build`. Il nodo di Map si sceglie da `MAP_CONCURRENCY`.
+- `app/services/analysis.py`: nuova `analyze_async` (per FastAPI); `analyze` la avvolge con `asyncio.run`, quindi la CLI non cambia.
+
+**Validazione, retry e timestamp (4.4, 4.5)**
+
+- `validate_notes`:
+  - accetta 1-6 sezioni senza campi vuoti, controlla l'alfabeto;
+  - porta i timestamp sui marcatori del proprio blocco.
+- `CombineSummary`:
+  - `validate_summary` con marcatori = inizi delle sezioni delle note;
+  - `check_coverage`: almeno una sezione in ogni blocco, altrimenti retry.
+- Warning nel log con il motivo prima di ogni retry, sia per le note sia per il riassunto.
+- `exec_fallback` di tutti i nodi LLM → `summary_failed`, senza report parziale.
+
+**Test**
+
+- `tests/conftest.py`:
+  - `FakeLLM` risponde in base allo schema (note o riassunto);
+  - ha una versione asincrona con ritardo e misura la concorrenza massima;
+  - nuova `make_notes`.
+- `tests/test_flow.py`: 7 nuovi test:
+  - ramo `multi` sequenziale e parallelo (6 chiamate di Map + 1 di combine, concorrenza ≤ limite e > 1 se parallelo);
+  - video breve senza Map-Reduce;
+  - retry di una nota non valida;
+  - blocco sempre in errore → `summary_failed` senza report salvato (sequenziale e parallelo);
+  - parte mancante → nuovo combine.
+- `tests/test_utils.py`: chunking su 25, 60, 150 e 180 minuti (limite, sovrapposizione senza buchi, copertura, bilanciamento, marcatori nel blocco) e trascrizione breve in un blocco.
+- Totale: 60 test verdi in 0,3 s; `ruff check` e `ruff format` puliti.
+
+**Prove reali (LLM vero, transcript sintetico)**
+
+- 150 min, sequenziale: 116,6 s, $0,0718. Ci sono stati 3 retry senza motivo nel log, da cui il nuovo warning.
+- 150 min, parallelo: 48,5 s, $0,0698. Il Map passa da circa 53 a circa 12 s. Il combine ha scritto 17 sezioni su 15 chieste, da cui il target ≤12.
+- 150 min, parallelo, target corretto: 28,6 s, ma l'ultima sezione era a 1:47:45 e la sesta parte era persa, da cui `check_coverage`.
+- 150 min con `check_coverage`: tutte le parti coperte. Un retry per una nota con 5 sezioni, da cui il limite delle note portato a 6.
+- **180 min (criterio di uscita):** 7 blocchi, 29,5 s, 52.486 + 9.423 token, $0,0818, nessun retry, 13 sezioni, l'ultima a 2:34:10.
+- Lo script è salvato in `experiments/long_transcript_run.py` (parametri `--minutes` e `--concurrency`); i file temporanei sono stati cancellati.
+
+**Documentazione**
+
+- Scritto `docs/phases/04-qualita-map-reduce.md`: checklist, 10 decisioni, problemi, bozza di "Cosa ho imparato", comandi e tabella delle prove.
+- `docs/design.md`:
+  - regola di scelta del transcript;
+  - righe di `SummarizeChunks` e `CombineSummary`;
+  - prompt `v2`;
+  - `MAP_CONCURRENCY`;
+  - misura reale per 3 ore;
+  - nuova sezione 8 "Differenze tra design e implementazione (Fase 4)".
+- `docs/complete-roadmap.md`: 4.1-4.5 spuntati, nota sullo stato.
+- `README.md`: stato della Fase 4 e link alla pagina.
+
+**Resta all'autore**
+
+- Quando YouTube sblocca l'IP:
+  - prova del criterio della Fase 3 (`aircAruvnKk`, poi lo stesso in HTML dalla cache);
+  - 4.6, confronto su 5 video di riferimento (brevi, lunghi, lingue diverse), annotando tempi e costi.
+- Rileggere "Cosa ho imparato" in `docs/phases/04-qualita-map-reduce.md`.
+- Commit e tag `v0.3`/`v0.4` dopo le prove reali.

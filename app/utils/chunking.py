@@ -1,8 +1,10 @@
-"""Transcript text for the LLM: token estimate, timestamps and [m:ss] markers.
+"""Transcript text for the LLM: token estimate, timestamps, [m:ss] markers and chunks.
 
-Phase 3 sends the whole transcript as a single chunk; splitting into several chunks
-(Map-Reduce) is Phase 4.1.
+Short transcripts become a single chunk (one LLM call). Long ones are split into
+balanced chunks for the Map-Reduce branch (Phase 4.1).
 """
+
+import math
 
 from app.core.schemas import Chunk, Segment
 
@@ -55,18 +57,66 @@ def format_for_llm(
     return "\n".join(paragraphs), markers
 
 
-def single_chunk(segments: list[Segment]) -> Chunk:
-    """The whole transcript as one chunk (Phase 3)."""
+def _make_chunk(index: int, segments: list[Segment]) -> Chunk:
     text, markers = format_for_llm(segments)
-    end = int(segments[-1].start + segments[-1].duration) if segments else 0
     return Chunk(
-        index=0,
-        start_seconds=0,
-        end_seconds=end,
+        index=index,
+        start_seconds=int(segments[0].start) if segments else 0,
+        end_seconds=int(segments[-1].start + segments[-1].duration) if segments else 0,
         text=text,
         markers=markers,
         tokens=estimate_tokens(text),
     )
+
+
+def single_chunk(segments: list[Segment]) -> Chunk:
+    """The whole transcript as one chunk, starting at 0:00."""
+    chunk = _make_chunk(0, segments)
+    chunk.start_seconds = 0
+    return chunk
+
+
+def chunk_transcript(
+    segments: list[Segment], max_tokens: int = 6000, overlap_seconds: int = 30
+) -> list[Chunk]:
+    """Split at segment boundaries into chunks of about the same size (<= max_tokens).
+
+    Consecutive chunks overlap by about `overlap_seconds`, so a topic that starts at
+    the end of one chunk is also seen at the beginning of the next.
+    """
+    if not segments:
+        return []
+    sizes = [estimate_tokens(s.text) + 1 for s in segments]
+    total = sum(sizes)
+    if total <= max_tokens:
+        return [single_chunk(segments)]
+
+    # each chunk also repeats ~overlap_seconds of the previous one
+    duration = max(segments[-1].start + segments[-1].duration - segments[0].start, 1)
+    overlap_tokens = min(total / duration * overlap_seconds, max_tokens / 4)
+    count = math.ceil((total - overlap_tokens) / (max_tokens - overlap_tokens))
+    target = (total - overlap_tokens) / count + overlap_tokens
+    chunks: list[Chunk] = []
+    start = 0
+    while start < len(segments):
+        end, tokens = start, 0
+        while end < len(segments) and (tokens < target or end == start):
+            tokens += sizes[end]
+            end += 1
+        rest = sum(sizes[end:])
+        if rest < 0.3 * target and tokens + rest <= max_tokens:  # no tiny last chunk
+            end = len(segments)
+        chunks.append(_make_chunk(len(chunks), segments[start:end]))
+        if end >= len(segments):
+            break
+        # step back so the next chunk repeats the last ~overlap_seconds
+        next_start = end
+        boundary = segments[end].start - overlap_seconds
+        while next_start > start + 1 and segments[next_start - 1].start >= boundary:
+            next_start -= 1
+        start = next_start
+    chunks[0].start_seconds = 0
+    return chunks
 
 
 def snap_to_marker(seconds: int, markers: list[int]) -> int:

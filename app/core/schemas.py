@@ -60,6 +60,13 @@ class Section(BaseModel):
     content: str
 
 
+class ChunkNotes(BaseModel):
+    """Map step: notes on one chunk of a long transcript."""
+
+    sections: list[Section]
+    key_facts: list[str]
+
+
 class Summary(BaseModel):
     tldr: str
     key_points: list[str]

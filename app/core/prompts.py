@@ -5,7 +5,7 @@ Rules from Phase 1 (docs/phases/01-analisi.md, section 7). Detailed prompt work 
 Phase 4.3.
 """
 
-PROMPT_VERSION = "v1"
+PROMPT_VERSION = "v2"  # v2: Map-Reduce for long videos (Phase 4)
 
 LANGUAGE_NAMES = {"it": "Italian", "en": "English"}
 
@@ -52,11 +52,50 @@ TRANSCRIPT:
 {transcript}"""
 
 
+SUMMARIZE_CHUNK = """Video title: {title}
+Channel: {channel}
+This is part {part} of {parts} of the transcript, from {start} to {end}.
+
+Write notes on THIS part only; another step will combine the notes of all parts.
+- sections: 1-4 sections by topic, in order of time. Each has a short title,
+  start_seconds (a marker of this part) and 2-4 sentences of content.
+- key_facts: up to 8 concrete facts from this part (numbers, names, results,
+  examples), one sentence each.
+If the part begins in the middle of a topic, continue it in the first section.
+
+TRANSCRIPT PART:
+{transcript}"""
+
+COMBINE = """Video title: {title}
+Channel: {channel}
+Duration: {duration}
+
+Below are notes written on {parts} consecutive parts of the transcript. Parts overlap
+by a few seconds, so the same sentence may appear twice. Combine them into a summary
+of the whole video:
+- tldr: 3-5 sentences on what the video is about and why it matters.
+- key_points: {key_points} key points for the whole video, one sentence each, chosen
+  from the most important facts.
+- sections: {sections} sections by topic, in order of time, covering the whole video:
+  every part must have at least one section that starts inside it, the last part
+  included. Merge notes that continue the same topic across parts. start_seconds must
+  be one of the times shown in the notes, in seconds (use the earliest time of merged
+  sections).
+- conclusions: 2-3 sentences with the final message of the video.
+
+NOTES:
+{notes}"""
+
+
 def section_target(duration_seconds: int) -> str:
-    """About one section every 5-10 minutes, at least 3 and at most 15."""
+    """About one section every 5-10 minutes, from 3 to 12.
+
+    The validator accepts up to 15: the margin avoids retries when the model
+    writes a few sections more than asked (seen on a 2.5 h test: 17 for "15").
+    """
     minutes = max(duration_seconds, 1) / 60
-    low = max(3, min(15, round(minutes / 10)))
-    high = max(low, min(15, round(minutes / 5)))
+    low = max(3, min(12, round(minutes / 10)))
+    high = max(low, min(12, round(minutes / 5)))
     return f"{low}" if low == high else f"{low}-{high}"
 
 

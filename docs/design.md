@@ -79,7 +79,7 @@ Funzioni esterne al framework, ognuna con un compito e testabile da sola. I nodi
 | `call_llm_structured(prompt, schema, system=None)` | `app/utils/call_llm.py` | testo + modello Pydantic → `(oggetto validato, Usage)` | Output strutturato con `responses.parse(text_format=...)`: niente parsing di YAML. Restituisce token e costo per i metadati del report (RNF-3) |
 | `parse_video_url(url)` | `app/utils/youtube.py` | URL → `video_id` | Controlla dominio e ID (RF-1, RF-2, RF-3). Solleva `InvalidURL` o `UnsupportedURL` |
 | `get_video_metadata(video_id)` | `app/utils/youtube.py` | `video_id` → `VideoInfo` | YouTube Data API v3, `videos.list` con `snippet`, `contentDetails`, `status`. Una sola chiamata dà descrizione, durata, canale, data, stato live e restrizioni di età: i controlli avvengono **prima** di chiedere il transcript |
-| `fetch_transcript(video_id, preferred=("it", "en"))` | `app/utils/youtube.py` | `video_id` → `Transcript` (segmenti con `start`, `duration`, `text`) | `youtube-transcript-api` 1.x. Preferisce i sottotitoli manuali; se mancano, usa il primo transcript disponibile |
+| `fetch_transcript(video_id, preferred=("it", "en"))` | `app/utils/youtube.py` | `video_id` → `Transcript` (segmenti con `start`, `duration`, `text`) | `youtube-transcript-api` 1.x. La lingua parlata è quella della traccia generata automaticamente: si prende la traccia manuale in quella lingua, altrimenti quella generata; senza traccia generata, si sceglie per lingua preferita (Fase 4: una traccia manuale in `it` può essere una traduzione della community) |
 | `estimate_tokens(text)` | `app/utils/chunking.py` | testo → int | Stima con 4,8 caratteri per token (misurato nella Fase 1); nessuna dipendenza da tokenizer |
 | `chunk_transcript(segments, max_tokens, overlap_seconds)` | `app/utils/chunking.py` | segmenti → `list[Chunk]` | Divide ai confini dei segmenti, mai a metà frase; ogni blocco conosce i suoi secondi di inizio e fine |
 | `format_for_llm(segments)` | `app/utils/chunking.py` | segmenti → testo con marcatori `[m:ss]` | Inserisce un marcatore circa ogni 30 secondi: il modello cita un marcatore invece di inventare un tempo |
@@ -197,6 +197,7 @@ Formato fissato nella [Fase 1](phases/01-analisi.md#7-formato-del-report-15), se
 | `MAX_VIDEO_SECONDS` | `10800` | Durata massima, 3 ore (RNF-4) |
 | `CHUNK_MAX_TOKENS` | `6000` | Circa 28 minuti di parlato per blocco |
 | `CHUNK_OVERLAP_SECONDS` | `30` | Sovrapposizione tra blocchi, per non tagliare un argomento |
+| `MAP_CONCURRENCY` | `4` | Blocchi riassunti in parallelo; `1` = `BatchNode` sequenziale |
 | `DATA_DIR` | `data/` | Store su file della Fase 3 (escluso da git) |
 
 **Stima per un video di 3 ore.** Circa 38.000 token, quindi 7 blocchi:
@@ -206,6 +207,8 @@ Formato fissato nella [Fase 1](phases/01-analisi.md#7-formato-del-report-15), se
 - totale: circa $0,07 con i prezzi di `gpt-5.4-mini`, sotto il limite di $0,10 (RNF-3).
 
 Con le 7 chiamate in parallelo, il tempo resta vicino a quello di una chiamata singola più quello della riduzione, cioè sotto il minuto (RNF-1).
+
+**Misura reale (Fase 4).** Transcript sintetico di 3 ore (183.702 caratteri): 7 blocchi, 52.486 token in input e 9.423 in output, $0,082, 29,5 secondi con `MAP_CONCURRENCY=4`. La stima era corretta per i token; il costo è un po' più alto perché l'output delle note è più lungo del previsto.
 
 ## 5. Nodi
 
@@ -217,8 +220,8 @@ Con le 7 chiamate in parallelo, il tempo resta vicino a quello di una chiamata s
 | `FetchTranscript` | Node | `video_id`; transcript già salvato da `transcript_store` | se c'è nello store lo restituisce senza rete; altrimenti `fetch_transcript` | `transcript` (e salvataggio nello store se nuovo); controlla la durata se i metadati non l'avevano → `default`; solleva `NoTranscript`, `YouTubeBlocked`, `VideoTooLong` | 2 tentativi, `wait=5`, **solo** per errori di rete: `IpBlocked`/`RequestBlocked` tornano come valore, senza retry (RNF-11) | `YouTubeUnavailable` |
 | `ChunkTranscript` | Node | `transcript.segments`, parametri dei blocchi | `chunk_transcript` + `format_for_llm` | `chunks` → `single` se 1 blocco, `multi` se di più | nessuno (codice puro) | nessuno |
 | `SummarizeWhole` | Node | `chunks[0]`, `video` (titolo, canale), `request.language` | `call_llm_structured(..., Summary)`, poi validazione: numeri di punti e sezioni, `start_seconds` tra i marcatori presenti (altrimenti si arrotonda al più vicino), `has_foreign_script` | `summary`, somma `usage` → `default` | 3 tentativi, `wait=5`: un output non valido solleva un'eccezione e si riprova | `SummaryFailed`: nessun report parziale |
-| `SummarizeChunks` | BatchNode (Fase 4.2: AsyncParallelBatchNode) | una voce per blocco: testo, intervallo di secondi, titolo, lingua | `call_llm_structured(..., ChunkNotes)` + stessa validazione, sull'intervallo del blocco | `chunk_notes` ordinati per inizio, somma `usage` → `default` | 3 tentativi per blocco, `wait=5` | `SummaryFailed` |
-| `CombineSummary` | Node | `chunk_notes`, `video`, `request.language`, durata | `call_llm_structured(..., Summary)`: unisce le sezioni vicine sullo stesso argomento e scrive sintesi, punti chiave e conclusioni + validazione | `summary`, somma `usage` → `default` | 3 tentativi, `wait=5` | `SummaryFailed` |
+| `SummarizeChunks` / `SummarizeChunksParallel` | BatchNode se `MAP_CONCURRENCY=1`, altrimenti AsyncParallelBatchNode con un semaforo | una voce per blocco: prompt con parte, intervallo, titolo; lingua | `call_llm_structured` / `acall_llm_structured(..., ChunkNotes)` + `validate_notes`: 1-6 sezioni, niente campi vuoti, alfabeto, `start_seconds` portato sui marcatori del blocco | `chunk_notes` in ordine di blocco, somma `usage` → `default` | 3 tentativi per blocco, `wait=5` | `SummaryFailed` |
+| `CombineSummary` | Node | `chunks`, `chunk_notes`, `video`, `request.language`, durata | `call_llm_structured(..., Summary)`: unisce le sezioni vicine sullo stesso argomento e scrive sintesi, punti chiave e conclusioni; `validate_summary` con i marcatori = inizi delle sezioni delle note, poi `check_coverage`: almeno una sezione in ogni blocco | `summary`, somma `usage` → `default` | 3 tentativi, `wait=5` | `SummaryFailed` |
 | `BuildReport` | Node | `video`, `transcript`, `summary`, `usage`, `request.language` | compone il JSON canonico e lo valida con Pydantic | `report` → `default` | nessuno | nessuno |
 | `SaveReport` | Node | `report`, `from_cache`, `request.user_id` | se nuovo: `report_store.save`; poi, se c'è un utente, voce di storico (Fase 5) | `report_id` → `default` | 2 tentativi, `wait=1` | registra l'errore e continua: l'utente riceve comunque il report |
 | `RenderReport` | Node | `report`, `request.format` | `render_report` | `output` → fine del flow | nessuno | nessuno |
@@ -230,7 +233,7 @@ Con le 7 chiamate in parallelo, il tempo resta vicino a quello di una chiamata s
 - fedeltà al transcript;
 - lingua richiesta, con i termini tecnici nella forma originale.
 
-Il testo dettagliato dei prompt è lavoro della Fase 4.3.
+Il testo dei prompt (Fase 4.3): `SYSTEM`, `SUMMARIZE_WHOLE`, `SUMMARIZE_LOW_SPEECH`, `SUMMARIZE_CHUNK` e `COMBINE`, versione `v2`.
 
 ## 6. Errori e affidabilità
 
@@ -283,3 +286,16 @@ Ogni utility esterna (`call_llm_structured`, `get_video_metadata`, `fetch_transc
 | Posizione di schemi ed errori | `app/core` | `app/core/schemas.py` e `app/core/errors.py`, importati anche dalle utility | Sono modelli di dati senza PocketFlow: tenerli in un solo posto evita duplicati. La regola "le utility non importano PocketFlow" resta rispettata |
 | Modelli per l'output dell'LLM | vincoli sul numero di elementi nello schema | nessun vincolo nello schema; controlli in `validate_summary` | Lo schema strutturato di OpenAI non accetta tutti i vincoli di Pydantic; un controllo nel codice produce un errore leggibile e un retry |
 | Funzioni per i timestamp | `format_for_llm` restituisce il testo | restituisce testo **e** secondi dei marcatori; in più `snap_to_marker` | Servono a validare e correggere `start_seconds` |
+
+## 8. Differenze tra design e implementazione (Fase 4)
+
+| Punto | Design | Implementazione | Motivo |
+| --- | --- | --- | --- |
+| Tipo di flow | `Flow` | `AsyncFlow`; il servizio ha `analyze_async`, e `analyze` lo avvolge con `asyncio.run` | `AsyncParallelBatchNode` gira solo dentro un `AsyncFlow`. I nodi sincroni restano uguali: `AsyncFlow` li esegue così come sono. FastAPI (Fase 6) chiamerà direttamente `analyze_async` |
+| Map | prima `BatchNode`, poi `AsyncParallelBatchNode` | entrambi, scelti da `MAP_CONCURRENCY` | Il nodo sequenziale resta utile per confronto e per limiti di rate bassi. Con 6 blocchi il Map passa da circa 53 a circa 12 secondi |
+| Concorrenza | nessun limite | `asyncio.Semaphore(MAP_CONCURRENCY)` creato in `prep_async` | `asyncio.gather` lancerebbe tutte le chiamate insieme; il semaforo appartiene al loop in esecuzione, quindi si crea a ogni run |
+| Numero di sezioni chiesto | fino a 15 | il prompt chiede al massimo 12, il validatore accetta fino a 15 | Chiedendo "15" il modello ne ha scritte 17: con margine non serve un retry |
+| Note per blocco | 1-4 sezioni | il prompt chiede 1-4, il validatore accetta 1-6 | Le note sono un passaggio intermedio: un retry per 5 sezioni costa senza migliorare il report |
+| Copertura del video | non prevista | `check_coverage`: ogni blocco deve contenere l'inizio di almeno una sezione | In una prova reale l'ultima sezione iniziava a 1:47:45 di un video di 2:30:00: l'ultima parte era sparita dal report |
+| Scelta del transcript | preferisce le tracce manuali | lingua parlata = lingua della traccia generata | Un video inglese con sottotitoli `it` della community veniva riassunto dalla traduzione |
+| Sovrapposizione | 30 secondi fissi | circa 30 secondi, al massimo un quarto del limite di token | Il numero di blocchi tiene conto della sovrapposizione, così i blocchi sono bilanciati e non resta una coda minuscola |

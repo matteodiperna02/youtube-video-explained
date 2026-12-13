@@ -1,14 +1,23 @@
 """Pure utilities: URL parsing, timestamps, markers, language check, rendering."""
 
+import itertools
+
 import pytest
 from youtube_transcript_api import IpBlocked, TranscriptsDisabled, VideoUnavailable
 
 from app.core.errors import AnalysisError
 from app.core.schemas import Segment
 from app.utils import youtube
-from app.utils.chunking import format_for_llm, format_timestamp, single_chunk, snap_to_marker
+from app.utils.chunking import (
+    chunk_transcript,
+    format_for_llm,
+    format_timestamp,
+    single_chunk,
+    snap_to_marker,
+)
 from app.utils.language import foreign_script_words, has_foreign_script
 from app.utils.youtube import parse_video_url
+from tests.conftest import make_transcript
 
 ID = "dQw4w9WgXcQ"
 
@@ -97,3 +106,51 @@ def test_single_chunk_and_snap():
 def test_foreign_script_detection():
     assert foreign_script_words("encoder e decoder обратно, poi 漢字") == ["обратно,", "漢字"]
     assert not has_foreign_script("Perché è così? Self-attention, naïve, café, 1.48")
+
+
+class _Track:
+    def __init__(self, code, generated):
+        self.language_code, self.is_generated = code, generated
+
+
+def test_pick_prefers_the_spoken_language_over_translations():
+    tracks = [_Track("it", False), _Track("en-US", False), _Track("fr", False), _Track("en", True)]
+    assert youtube._pick(tracks, ("it", "en")).language_code == "en-US"
+
+
+def test_pick_uses_auto_generated_when_no_manual_in_spoken_language():
+    tracks = [_Track("it", False), _Track("de", True)]
+    assert youtube._pick(tracks, ("it", "en")).language_code == "de"
+
+
+def test_pick_without_auto_generated_prefers_preferred_languages():
+    tracks = [_Track("fr", False), _Track("en", False)]
+    assert youtube._pick(tracks, ("it", "en")).language_code == "en"
+
+
+# --- Phase 4: chunk_transcript ----------------------------------------------------------
+
+
+@pytest.mark.parametrize("minutes", [25, 60, 150, 180])
+def test_chunks_respect_limit_overlap_and_cover_everything(minutes):
+    segments = make_transcript(minutes).segments
+    chunks = chunk_transcript(segments, max_tokens=6000, overlap_seconds=30)
+
+    assert len(chunks) > 1
+    assert all(c.tokens <= 6000 for c in chunks)
+    assert [c.index for c in chunks] == list(range(len(chunks)))
+    assert chunks[0].start_seconds == 0
+    assert chunks[-1].end_seconds == minutes * 60
+    for prev, nxt in itertools.pairwise(chunks):
+        overlap = prev.end_seconds - nxt.start_seconds
+        assert 0 < overlap <= 60  # about overlap_seconds, never a gap
+    # balanced: no tiny tail chunk
+    assert min(c.tokens for c in chunks) > 0.5 * max(c.tokens for c in chunks)
+    # every chunk's markers are inside its own range (roadmap 4.5)
+    for c in chunks:
+        assert all(c.start_seconds <= m <= c.end_seconds for m in c.markers)
+
+
+def test_short_transcript_is_one_chunk_from_zero():
+    chunks = chunk_transcript(make_transcript(10).segments, max_tokens=6000)
+    assert len(chunks) == 1 and chunks[0].start_seconds == 0

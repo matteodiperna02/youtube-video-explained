@@ -1,8 +1,10 @@
 """Shared test helpers: synthetic transcripts and fake external calls (no network)."""
 
+import asyncio
+
 import pytest
 
-from app.core.schemas import Section, Segment, Summary, Transcript, Usage, VideoInfo
+from app.core.schemas import ChunkNotes, Section, Segment, Summary, Transcript, Usage, VideoInfo
 from app.db.stores import InMemoryReportStore, InMemoryTranscriptStore
 
 VIDEO_ID = "dQw4w9WgXcQ"
@@ -73,21 +75,52 @@ class FakeYouTube:
         return self.transcript
 
 
-class FakeLLM:
-    """Replaces call_llm_structured: returns (or raises) the queued answers in order."""
+def make_notes(start: int = 0, title: str = "Parte") -> ChunkNotes:
+    return ChunkNotes(
+        sections=[Section(title=title, start_seconds=start, content="Note sulla parte.")],
+        key_facts=["Un fatto concreto."],
+    )
 
-    def __init__(self, *answers):
+
+class FakeLLM:
+    """Replaces call_llm_structured and acall_llm_structured.
+
+    Summary answers (or exceptions) are returned in order from `answers`;
+    ChunkNotes answers from `notes` (default: one section at the chunk start).
+    """
+
+    def __init__(self, *answers, notes=None, delay: float = 0):
         self.answers = list(answers) or [make_summary()]
-        self.calls = 0
+        self.notes = list(notes or [])
+        self.delay = delay
+        self.calls = 0  # Summary calls (whole video or combine)
+        self.notes_calls = 0  # ChunkNotes calls (map)
         self.prompts = []
+        self.in_flight = 0
+        self.max_in_flight = 0
 
     def __call__(self, prompt, schema, *, system=None, **kwargs):
-        self.calls += 1
         self.prompts.append((system, prompt))
-        answer = self.answers[min(self.calls, len(self.answers)) - 1]
+        if schema is ChunkNotes:
+            self.notes_calls += 1
+            if not self.notes:
+                return make_notes(), USAGE
+            answer = self.notes[min(self.notes_calls, len(self.notes)) - 1]
+        else:
+            self.calls += 1
+            answer = self.answers[min(self.calls, len(self.answers)) - 1]
         if isinstance(answer, Exception):
             raise answer
         return answer.model_copy(deep=True), USAGE
+
+    async def acall(self, prompt, schema, *, system=None, **kwargs):
+        self.in_flight += 1
+        self.max_in_flight = max(self.max_in_flight, self.in_flight)
+        try:
+            await asyncio.sleep(self.delay)
+            return self(prompt, schema, system=system, **kwargs)
+        finally:
+            self.in_flight -= 1
 
 
 @pytest.fixture
@@ -108,9 +141,10 @@ def fake_youtube(monkeypatch):
 
 @pytest.fixture
 def fake_llm(monkeypatch):
-    def install(*answers):
-        llm = FakeLLM(*answers)
+    def install(*answers, **kwargs):
+        llm = FakeLLM(*answers, **kwargs)
         monkeypatch.setattr("app.core.nodes.call_llm_structured", llm)
+        monkeypatch.setattr("app.core.nodes.acall_llm_structured", llm.acall)
         return llm
 
     return install

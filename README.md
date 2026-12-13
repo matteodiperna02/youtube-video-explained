@@ -2,7 +2,7 @@
 
 Turn any YouTube video into a clear, structured report: preview, title, description and full summary. Built step by step with PocketFlow (LLM workflows), Python, MySQL and FastAPI. Users keep a history of analyzed videos. The repo documents every phase, from analysis to deploy.
 
-> Status: **Phase 3 implemented** (CLI backend, 45 tests); the real-video check is pending while YouTube blocks the IP. Next: Phase 4, summary quality and Map-Reduce.
+> Status: **Phase 4 implemented** (Map-Reduce for long videos, parallel chunks, 60 tests); a 3-hour transcript is summarized in 30 s for $0.08. Real-video checks (Phase 3 exit, Phase 4.6) are pending while YouTube blocks the IP. Next: Phase 5, MySQL and accounts.
 
 ## Phases
 
@@ -14,7 +14,7 @@ Each phase has a page in [`docs/phases/`](docs/phases/) and a git tag. The full 
 | 1 | Requirements analysis | Done | [01-analisi](docs/phases/01-analisi.md) |
 | 2 | System design | Done | [02-design](docs/phases/02-design.md) |
 | 3 | Core backend (CLI) | Implemented, real-video check pending | [03-backend-cli](docs/phases/03-backend-cli.md) |
-| 4 | Summary quality and Map-Reduce | To do | |
+| 4 | Summary quality and Map-Reduce | Implemented, 5-video comparison pending | [04-qualita-map-reduce](docs/phases/04-qualita-map-reduce.md) |
 | 5 | MySQL, accounts and history | To do | |
 | 6 | Web API (FastAPI) | To do | |
 | 7 | Web frontend | To do | |

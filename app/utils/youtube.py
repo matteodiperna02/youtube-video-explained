@@ -115,11 +115,27 @@ def get_video_metadata(video_id: str) -> VideoInfo:
     )
 
 
+def _base(code: str) -> str:
+    return code.split("-")[0].lower()
+
+
 def _pick(transcripts: list, preferred: tuple[str, ...]):
-    """Manual in a preferred language > generated in a preferred language > any manual > any."""
+    """Choose the transcript in the language actually spoken in the video.
+
+    YouTube's auto-generated track is in the spoken language, while manual tracks may
+    be community translations (3Blue1Brown has manual 'it' subtitles translated from
+    English). So: manual track in the spoken language > auto-generated track. Without
+    an auto-generated track: manual in a preferred language > any manual > anything.
+    """
+    generated = [t for t in transcripts if t.is_generated]
+    if generated:
+        spoken = _base(generated[0].language_code)
+        manual = [t for t in transcripts if not t.is_generated and _base(t.language_code) == spoken]
+        return manual[0] if manual else generated[0]
 
     def rank(t):
-        lang_rank = preferred.index(t.language_code) if t.language_code in preferred else 99
+        base = _base(t.language_code)
+        lang_rank = preferred.index(base) if base in preferred else 99
         return (lang_rank == 99, t.is_generated, lang_rank)
 
     return min(transcripts, key=rank)

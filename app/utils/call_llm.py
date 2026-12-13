@@ -9,7 +9,7 @@ import os
 from pathlib import Path
 
 from dotenv import load_dotenv
-from openai import OpenAI
+from openai import AsyncOpenAI, OpenAI
 from pydantic import BaseModel
 
 from app.core.schemas import Usage
@@ -104,6 +104,34 @@ def call_llm_structured[T: BaseModel](
         max_output_tokens=max_output_tokens,
         **_common_kwargs(system),
     )
+    return _parsed(response, model)
+
+
+async def acall_llm_structured[T: BaseModel](
+    prompt: str,
+    schema: type[T],
+    *,
+    system: str | None = None,
+    max_output_tokens: int = 16000,
+) -> tuple[T, Usage]:
+    """Async version, for the parallel Map step (AsyncParallelBatchNode).
+
+    A client per call: the CLI runs each analysis in a new event loop (asyncio.run),
+    and an async client must not outlive the loop it was created in.
+    """
+    model = _model()
+    async with AsyncOpenAI() as client:
+        response = await client.responses.parse(
+            model=model,
+            input=prompt,
+            text_format=schema,
+            max_output_tokens=max_output_tokens,
+            **_common_kwargs(system),
+        )
+    return _parsed(response, model)
+
+
+def _parsed(response, model: str):
     if response.status == "incomplete":
         raise LLMError(f"Incomplete response: {response.incomplete_details}")
     parsed = response.output_parsed

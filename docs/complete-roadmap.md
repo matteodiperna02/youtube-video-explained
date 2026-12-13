@@ -140,14 +140,16 @@ Stato: implementata e testata ([phases/03-backend-cli.md](phases/03-backend-cli.
 
 ### Fase 4: Qualità del riassunto e affidabilità del flow
 
-- [ ] 4.1 Chunking del transcript per numero di token, con sovrapposizione tra blocchi.
-- [ ] 4.2 Map-Reduce: `SummarizeChunks` come BatchNode (poi `AsyncParallelBatchNode` per velocità) e `CombineSummary` per la sintesi finale.
-- [ ] 4.3 Prompt engineering: struttura fissa (sintesi breve, punti chiave, sezioni, conclusioni), output in YAML o JSON validato.
-- [ ] 4.4 Validazione dell'output in `exec` e retry se il formato non è valido; `exec_fallback` per errori definitivi.
-- [ ] 4.5 Timestamp per sezione, ricavati dagli offset del transcript.
+- [x] 4.1 Chunking del transcript per numero di token, con sovrapposizione tra blocchi.
+- [x] 4.2 Map-Reduce: `SummarizeChunks` come BatchNode (poi `AsyncParallelBatchNode` per velocità) e `CombineSummary` per la sintesi finale.
+- [x] 4.3 Prompt engineering: struttura fissa (sintesi breve, punti chiave, sezioni, conclusioni), output in YAML o JSON validato.
+- [x] 4.4 Validazione dell'output in `exec` e retry se il formato non è valido; `exec_fallback` per errori definitivi.
+- [x] 4.5 Timestamp per sezione, ricavati dagli offset del transcript.
 - [ ] 4.6 Confronto su 5 video di riferimento (brevi, lunghi, lingue diverse) e annotazione di tempi e costi.
 
 Criterio di uscita: un video di 2-3 ore viene riassunto senza errori di contesto; i 5 video di riferimento hanno un riassunto giudicato buono.
+
+Stato: 4.1-4.5 implementati e testati ([phases/04-qualita-map-reduce.md](phases/04-qualita-map-reduce.md)). Un transcript di 3 ore viene riassunto senza errori di contesto (7 blocchi, 29,5 s, $0,082). Il punto 4.6, il confronto sui 5 video di riferimento, aspetta che YouTube sblocchi l'IP.
 
 ### Fase 5: Database MySQL, account e storico (ancora da CLI)
 
