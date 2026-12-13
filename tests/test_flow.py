@@ -1,0 +1,182 @@
+"""The whole flow with fake YouTube and LLM: branches, cache, retries, errors."""
+
+import pytest
+
+from app.config import Settings
+from app.core.errors import AnalysisError
+from app.services.analysis import analyze
+from tests.conftest import VIDEO_ID, make_summary, make_transcript, make_video
+
+URL = f"https://youtu.be/{VIDEO_ID}"
+
+
+def settings(tmp_path, max_seconds=3 * 3600):
+    return Settings(
+        llm_model="gpt-5.4-mini",
+        llm_reasoning_effort="low",
+        youtube_api_key=None,
+        max_video_seconds=max_seconds,
+        data_dir=tmp_path,
+    )
+
+
+def run(stores, tmp_path, url=URL, language="it", fmt="md", **kw):
+    report_store, transcript_store = stores
+    return analyze(
+        url,
+        language,
+        fmt,
+        settings=settings(tmp_path, **kw),
+        report_store=report_store,
+        transcript_store=transcript_store,
+        retry_wait=0,
+    )
+
+
+def test_new_video_produces_complete_report(stores, tmp_path, fake_youtube, fake_llm):
+    yt = fake_youtube()
+    llm = fake_llm(make_summary(starts=(400, 3, 128)))
+
+    result = run(stores, tmp_path)
+
+    report = result.report
+    assert not result.from_cache
+    assert report["video"]["title"] == "Test video"
+    assert report["video"]["duration_seconds"] == 12 * 60  # from the transcript
+    assert report["summary"]["language"] == "it"
+    assert report["meta"]["prompt_version"] == "v1"
+    assert report["meta"]["metadata_source"] == "oembed"
+    assert report["meta"]["input_tokens"] == 1000
+    # timestamps snapped to the 30 s markers and sorted
+    assert [s["start_seconds"] for s in report["summary"]["sections"]] == [0, 120, 390]
+    assert "## Sintesi" in result.output
+    assert f"[2:00](https://www.youtube.com/watch?v={VIDEO_ID}&t=120s)" in result.output
+    assert (yt.metadata_calls, yt.transcript_calls, llm.calls) == (1, 1, 1)
+    assert "Italian" in llm.prompts[0][0]
+    assert "[0:30]" in llm.prompts[0][1]
+
+
+def test_second_request_comes_from_cache(stores, tmp_path, fake_youtube, fake_llm):
+    yt = fake_youtube()
+    llm = fake_llm()
+    run(stores, tmp_path)
+
+    result = run(stores, tmp_path, fmt="html")
+
+    assert result.from_cache
+    assert result.output.startswith("<!DOCTYPE html>")
+    assert (yt.metadata_calls, yt.transcript_calls, llm.calls) == (1, 1, 1)
+
+
+def test_other_language_reuses_saved_transcript(stores, tmp_path, fake_youtube, fake_llm):
+    yt = fake_youtube()
+    llm = fake_llm()
+    run(stores, tmp_path, language="it")
+
+    result = run(stores, tmp_path, language="en")
+
+    assert not result.from_cache
+    assert result.report["summary"]["language"] == "en"
+    assert yt.transcript_calls == 1  # RNF-11: transcript downloaded once
+    assert llm.calls == 2
+    assert "English" in llm.prompts[1][0]
+
+
+def test_invalid_output_is_retried(stores, tmp_path, fake_youtube, fake_llm):
+    fake_youtube()
+    russian = make_summary(title_suffix=" обратно")
+    llm = fake_llm(russian, make_summary(key_points=1), make_summary())
+
+    result = run(stores, tmp_path)
+
+    assert llm.calls == 3
+    assert "обратно" not in result.output
+
+
+def test_llm_failing_every_time_gives_summary_failed(stores, tmp_path, fake_youtube, fake_llm):
+    fake_youtube()
+    llm = fake_llm(RuntimeError("API down"))
+
+    with pytest.raises(AnalysisError) as exc:
+        run(stores, tmp_path)
+
+    assert exc.value.code == "summary_failed"
+    assert llm.calls == 3
+    assert stores[0].items == {}  # no partial report in cache
+
+
+def test_youtube_block_is_not_retried(stores, tmp_path, fake_youtube, fake_llm):
+    yt = fake_youtube(transcript_error=AnalysisError("youtube_blocked"))
+    llm = fake_llm()
+
+    with pytest.raises(AnalysisError) as exc:
+        run(stores, tmp_path)
+
+    assert exc.value.code == "youtube_blocked"
+    assert yt.transcript_calls == 1  # definitive: no second request to YouTube
+    assert llm.calls == 0
+
+
+def test_network_error_is_retried(stores, tmp_path, fake_youtube, fake_llm):
+    yt = fake_youtube(transcript_error=AnalysisError("youtube_unavailable", retryable=True))
+    fake_llm()
+
+    with pytest.raises(AnalysisError) as exc:
+        run(stores, tmp_path)
+
+    assert exc.value.code == "youtube_unavailable"
+    assert yt.transcript_calls == 2
+
+
+def test_too_long_video_stops_before_llm(stores, tmp_path, fake_youtube, fake_llm):
+    fake_youtube(transcript=make_transcript(minutes=20))
+    llm = fake_llm()
+
+    with pytest.raises(AnalysisError) as exc:
+        run(stores, tmp_path, max_seconds=15 * 60)
+
+    assert exc.value.code == "video_too_long"
+    assert llm.calls == 0
+
+
+def test_too_long_from_metadata_stops_before_transcript(stores, tmp_path, fake_youtube, fake_llm):
+    yt = fake_youtube(metadata=make_video(duration=4 * 3600))
+    fake_llm()
+
+    with pytest.raises(AnalysisError) as exc:
+        run(stores, tmp_path)
+
+    assert exc.value.code == "video_too_long"
+    assert "3 ore" in exc.value.message("it")
+    assert yt.transcript_calls == 0
+
+
+def test_invalid_url_stops_immediately(stores, tmp_path, fake_youtube, fake_llm):
+    yt = fake_youtube()
+
+    with pytest.raises(AnalysisError) as exc:
+        run(stores, tmp_path, url="https://example.com/abcdefghijk")
+
+    assert exc.value.code == "invalid_url"
+    assert yt.metadata_calls == 0
+
+
+def test_low_speech_video_uses_short_prompt(stores, tmp_path, fake_youtube, fake_llm):
+    fake_youtube(transcript=make_transcript(minutes=1, words_per_segment=2))
+    llm = fake_llm(make_summary(starts=(0,), key_points=0))
+
+    result = run(stores, tmp_path)
+
+    assert result.report["meta"]["low_speech"] is True
+    assert "little speech" in llm.prompts[0][1]
+    assert "poco parlato" in result.output
+
+
+def test_auto_generated_subtitles_are_flagged(stores, tmp_path, fake_youtube, fake_llm):
+    fake_youtube(transcript=make_transcript(is_generated=True))
+    fake_llm()
+
+    result = run(stores, tmp_path)
+
+    assert result.report["meta"]["transcript_auto_generated"] is True
+    assert "generati automaticamente" in result.output

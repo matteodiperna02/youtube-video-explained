@@ -88,7 +88,10 @@ Funzioni esterne al framework, ognuna con un compito e testabile da sola. I nodi
 | `render_report(report, fmt)` | `app/utils/render.py` | report + `md` o `html` → stringa | Template Jinja2, riusati poi dal frontend (Fase 7) |
 | `TranscriptStore`, `ReportStore` | `app/db/stores.py` | interfacce `get`/`save` | Fase 3: file JSON in `data/`; Fase 5: MySQL. I nodi ricevono lo store nel costruttore, così nei test si passa uno store finto |
 
-**Metadati: YouTube Data API v3 invece di `yt-dlp`.** Decisione aperta nella Fase 1, chiusa qui:
+**Metadati: YouTube Data API v3 invece di `yt-dlp`.** Decisione aperta nella Fase 1, presa qui.
+
+> **Punto aperto (Fase 3).** La chiave `YOUTUBE_API_KEY` verrà creata in futuro. Fino ad allora l'app usa solo la modalità ridotta: titolo, canale e thumbnail da oEmbed, durata dal transcript e nessuna descrizione. Il controllo della durata avviene quindi dopo aver scaricato il transcript, non prima. Quando arriverà la chiave basterà aggiungere la Data API in `get_video_metadata`: il flow non cambia.
+
 
 | Criterio | YouTube Data API v3 | `yt-dlp` |
 | --- | --- | --- |
@@ -108,23 +111,32 @@ Il dizionario `shared` è il contratto tra i nodi. Ogni chiave ha un solo nodo c
 
 ```python
 shared = {
-    # Input (dalla CLI o dal servizio web)
-    "request": {"url": str, "language": "it" | "en", "user_id": int | None, "format": "md" | "html" | "json"},
-
-    "video_id": str,               # ValidateURL
-    "from_cache": bool,            # CheckCache
-    "video": VideoInfo,            # FetchMetadata: id, url, title, channel, description,
-                                   #   duration_seconds, published_at, thumbnail_url
-    "transcript": Transcript,      # FetchTranscript: language_code, is_generated,
-                                   #   segments=[{start, duration, text}]
-    "chunks": list[Chunk],         # ChunkTranscript: index, start_seconds, end_seconds, text, tokens
-    "chunk_notes": list[ChunkNotes],  # SummarizeChunks (solo ramo multi)
-    "summary": Summary,            # SummarizeWhole o CombineSummary
-    "usage": Usage,                # accumulato dai nodi LLM: calls, input_tokens,
-                                   #   output_tokens, cost_usd
-    "report": dict,                # BuildReport, oppure CheckCache se in cache: JSON canonico
-    "report_id": str | int,        # SaveReport
-    "output": str,                 # RenderReport: Markdown, HTML o JSON serializzato
+    # Input, dalla CLI o dal servizio web
+    "request": {"url": str, "language": "it" | "en", "user_id": int | None,
+                "format": "md" | "html" | "json"},
+    # ValidateURL
+    "video_id": str,
+    # CheckCache
+    "from_cache": bool,
+    # FetchMetadata: id, url, title, channel, description, duration_seconds,
+    # published_at, thumbnail_url
+    "video": VideoInfo,
+    # FetchTranscript: video_id, language_code, is_generated, segments=[{start, duration, text}]
+    "transcript": Transcript,
+    # ChunkTranscript: index, start_seconds, end_seconds, text, markers, tokens
+    "chunks": list[Chunk],
+    # SummarizeChunks (solo ramo multi)
+    "chunk_notes": list[ChunkNotes],
+    # SummarizeWhole o CombineSummary
+    "summary": Summary,
+    # sommato dai nodi LLM: calls, input_tokens, output_tokens, cost_usd
+    "usage": Usage,
+    # BuildReport, oppure CheckCache se in cache: JSON canonico
+    "report": dict,
+    # SaveReport
+    "report_id": str,
+    # RenderReport: Markdown, HTML o JSON serializzato
+    "output": str,
 }
 ```
 
@@ -152,18 +164,20 @@ L'LLM restituisce solo il contenuto; dati del video, tempi formattati e link li 
 ```python
 class Section(BaseModel):
     title: str
-    start_seconds: int      # uno dei marcatori [m:ss] presenti nel testo ricevuto
-    content: str            # 2-5 frasi
+    start_seconds: int  # uno dei marcatori [m:ss] presenti nel testo ricevuto
+    content: str  # 2-5 frasi
 
-class ChunkNotes(BaseModel):       # ramo multi, un blocco
-    sections: list[Section]        # 1-3 per blocco
-    key_facts: list[str]           # numeri, nomi, risultati del blocco
 
-class Summary(BaseModel):          # SummarizeWhole e CombineSummary
-    tldr: str                      # 3-5 frasi
-    key_points: list[str]          # 5-7 (fino a 10 sopra l'ora)
-    sections: list[Section]        # circa 1 ogni 5-10 minuti, massimo 15
-    conclusions: str               # 2-3 frasi
+class ChunkNotes(BaseModel):  # ramo multi, un blocco
+    sections: list[Section]  # 1-3 per blocco
+    key_facts: list[str]  # numeri, nomi, risultati del blocco
+
+
+class Summary(BaseModel):  # SummarizeWhole e CombineSummary
+    tldr: str  # 3-5 frasi
+    key_points: list[str]  # 5-7 (fino a 10 sopra l'ora)
+    sections: list[Section]  # circa 1 ogni 5-10 minuti, massimo 15
+    conclusions: str  # 2-3 frasi
 ```
 
 ### 4.3 Report (JSON canonico)
@@ -238,7 +252,7 @@ Gerarchia in `app/core/errors.py`: `AnalysisError(code, retryable)`, con un mess
 | `invalid_url` | dominio non YouTube, ID assente o malformato | `parse_video_url` | "Il link non sembra un video YouTube." |
 | `unsupported_url` | playlist, canale | `parse_video_url` | "Le playlist e i canali non sono supportati: incolla il link di un singolo video." |
 | `video_not_found` | Data API: `items` vuoto; transcript: `VideoUnavailable` | `FetchMetadata`, `FetchTranscript` | "Video non trovato: potrebbe essere stato rimosso o essere privato." |
-| `live_in_progress` | `liveBroadcastContent` = `live` o `upcoming`; transcript: `VideoUnplayable` | `FetchMetadata`, `FetchTranscript` | "Il video è una diretta in corso: riprova quando è terminata." |
+| `video_unplayable` | `liveBroadcastContent` = `live` o `upcoming` (Data API); transcript: `VideoUnplayable` | `FetchMetadata`, `FetchTranscript` | "Il video non è riproducibile (per esempio una diretta in corso): riprova più tardi." Nella Fase 3 il codice si chiamava `live_in_progress`: rinominato perché `VideoUnplayable` copre anche altri casi oltre alle dirette. |
 | `age_restricted` | `contentRating.ytRating` = `ytAgeRestricted`; transcript: `AgeRestricted` | `FetchMetadata`, `FetchTranscript` | "Il video ha restrizioni di età e non è accessibile." |
 | `video_too_long` | durata > `MAX_VIDEO_SECONDS` | `FetchMetadata` (o `FetchTranscript` in modalità ridotta) | "Il video dura più di 3 ore, il limite attuale." |
 | `no_transcript` | `TranscriptsDisabled`, nessun transcript in nessuna lingua | `FetchTranscript` | "Il video non ha sottotitoli, quindi non si può riassumere." |
@@ -259,3 +273,13 @@ Gli altri casi limite della [Fase 1](phases/01-analisi.md#6-casi-limite-14) non 
 ### 6.3 Test senza rete
 
 Ogni utility esterna (`call_llm_structured`, `get_video_metadata`, `fetch_transcript`) ha un sostituto finto nei test. I transcript di prova sono file JSON salvati, così test e sviluppo non fanno richieste a YouTube (RNF-10, RNF-11). Gli store si passano ai nodi nel costruttore (`create_flow(report_store=..., transcript_store=...)`), quindi nei test si usano store in memoria.
+
+## 7. Differenze tra design e implementazione (Fase 3)
+
+| Punto | Design | Implementazione | Motivo |
+| --- | --- | --- | --- |
+| Metadati | YouTube Data API v3 | Solo oEmbed (modalità ridotta) | Chiave non ancora creata: punto aperto |
+| Codice d'errore per i video non riproducibili | `live_in_progress` | `video_unplayable` | `VideoUnplayable` non riguarda solo le dirette |
+| Posizione di schemi ed errori | `app/core` | `app/core/schemas.py` e `app/core/errors.py`, importati anche dalle utility | Sono modelli di dati senza PocketFlow: tenerli in un solo posto evita duplicati. La regola "le utility non importano PocketFlow" resta rispettata |
+| Modelli per l'output dell'LLM | vincoli sul numero di elementi nello schema | nessun vincolo nello schema; controlli in `validate_summary` | Lo schema strutturato di OpenAI non accetta tutti i vincoli di Pydantic; un controllo nel codice produce un errore leggibile e un retry |
+| Funzioni per i timestamp | `format_for_llm` restituisce il testo | restituisce testo **e** secondi dei marcatori; in più `snap_to_marker` | Servono a validare e correggere `start_seconds` |

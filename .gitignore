@@ -20,6 +20,9 @@ reference/
 
 # Generated output
 output.html
+output/
+# Local stores of Phase 3: saved transcripts and reports
+data/
 *.log
 
 # OS / editor

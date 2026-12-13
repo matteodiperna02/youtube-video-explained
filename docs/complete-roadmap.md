@@ -126,15 +126,17 @@ Risultato: [design.md](design.md), [architecture.md](architecture.md), [phases/0
 
 ### Fase 3: Backend core da riga di comando
 
-- [ ] 3.1 Utility: `call_llm` configurabile da `.env`, con test manuale nel blocco `__main__`.
-- [ ] 3.2 Utility YouTube: estrazione del video\_id, metadati (titolo, descrizione, canale, durata, thumbnail), transcript con lingua preferita e fallback.
-- [ ] 3.3 Nodi base: `ValidateURL`, `FetchMetadata`, `FetchTranscript`.
-- [ ] 3.4 Nodo `Summarize` in versione semplice (un solo prompt), per avere subito un flusso end-to-end.
-- [ ] 3.5 Nodo `RenderReport`: output in Markdown e JSON (e HTML statico come nel tutorial).
-- [ ] 3.6 `flow.py` e `main.py`: comando `analyze --url <URL> --format md|json|html --lang it`.
-- [ ] 3.7 Logging e messaggi d'errore chiari per i casi limite della Fase 1.
+- [x] 3.1 Utility: `call_llm` configurabile da `.env`, con test manuale nel blocco `__main__`.
+- [x] 3.2 Utility YouTube: estrazione del video\_id, metadati (titolo, descrizione, canale, durata, thumbnail), transcript con lingua preferita e fallback.
+- [x] 3.3 Nodi base: `ValidateURL`, `FetchMetadata`, `FetchTranscript`.
+- [x] 3.4 Nodo `Summarize` in versione semplice (un solo prompt), per avere subito un flusso end-to-end.
+- [x] 3.5 Nodo `RenderReport`: output in Markdown e JSON (e HTML statico come nel tutorial).
+- [x] 3.6 `flow.py` e `main.py`: comando `analyze --url <URL> --format md|json|html --lang it`.
+- [x] 3.7 Logging e messaggi d'errore chiari per i casi limite della Fase 1.
 
 Criterio di uscita: `python main.py analyze --url ...` produce un report completo per un video di 10-20 minuti.
+
+Stato: implementata e testata ([phases/03-backend-cli.md](phases/03-backend-cli.md)); manca la prova su un video reale, rimandata finché YouTube blocca l'IP. Punto aperto: chiave della YouTube Data API (metadati per ora da oEmbed, senza descrizione).
 
 ### Fase 4: Qualità del riassunto e affidabilità del flow
 

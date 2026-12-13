@@ -1,0 +1,55 @@
+# {{ r.video.title }}
+
+[![{{ r.video.title }}]({{ r.video.thumbnail_url }})]({{ r.video.url }})
+
+{% if r.video.channel %}- **{{ t.channel }}:** {{ r.video.channel }}
+{% endif %}
+{% if r.video.duration_seconds %}- **{{ t.duration }}:** {{ r.video.duration_seconds | timestamp }}
+{% endif %}
+- [{{ t.watch }}]({{ r.video.url }})
+
+{% if r.meta.transcript_auto_generated %}
+> {{ t.auto_subs }}
+
+{% endif %}
+{% if r.meta.low_speech %}
+> {{ t.low_speech }}
+
+{% endif %}
+## {{ t.description }}
+
+{% if r.video.description %}
+{{ r.video.description }}
+{% else %}
+_{{ t.no_description }}_
+{% endif %}
+
+## {{ t.tldr }}
+
+{{ r.summary.tldr }}
+
+{% if r.summary.key_points %}
+## {{ t.key_points }}
+
+{% for point in r.summary.key_points %}
+- {{ point }}
+{% endfor %}
+
+{% endif %}
+{% if r.summary.sections %}
+## {{ t.sections }}
+
+{% for s in r.summary.sections %}
+### [{{ s.start_seconds | timestamp }}]({{ r.video.url }}&t={{ s.start_seconds }}s) {{ s.title }}
+
+{{ s.content }}
+
+{% endfor %}
+{% endif %}
+## {{ t.conclusions }}
+
+{{ r.summary.conclusions }}
+
+---
+
+_{{ t.generated }} {{ r.meta.model }} · prompt {{ r.meta.prompt_version }} · {{ r.meta.created_at }}_

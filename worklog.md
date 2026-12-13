@@ -194,3 +194,79 @@
 - Creare una chiave della YouTube Data API v3 su Google Cloud prima della Fase 3. È gratuita (10.000 unità al giorno) e va inserita in `.env` come `YOUTUBE_API_KEY`.
 - Rileggere "Cosa ho imparato" in `docs/phases/02-design.md`.
 - Commit e tag git `v0.2`.
+
+## Fase 3 - Backend core da riga di comando (implementata, manca la prova su un video reale)
+
+**Premesse**
+
+- Decisione dell'autore: la chiave della YouTube Data API resta un punto aperto. I metadati arrivano da oEmbed (titolo, canale, thumbnail), la durata dal transcript, e la descrizione non è disponibile.
+- Vincolo: YouTube bloccava l'IP. Sviluppo e test sono stati fatti senza rete, con transcript sintetici, YouTube e LLM finti e store in memoria. Una sola prova reale, alla fine.
+
+**Dipendenze e configurazione**
+
+- Aggiunte `jinja2`, `requests` (spostata dal gruppo `tutorial`) e `pydantic` come dipendenze principali.
+- `app/config.py`: `Settings` letti da `.env` (modello, effort, `YOUTUBE_API_KEY` facoltativa, `MAX_VIDEO_SECONDS`, `DATA_DIR`).
+- `.env.example`: aggiunti `YOUTUBE_API_KEY` (commentata, punto aperto), `MAX_VIDEO_SECONDS` e `DATA_DIR`.
+- `.gitignore`: aggiunti `output/` e `data/`.
+- `pyproject.toml`: file `*.md` esclusi da Ruff.
+
+**Core** (`app/core/`)
+
+- `errors.py`: `AnalysisError(code, retryable)` con 10 codici e messaggi in italiano e inglese.
+- `schemas.py`: modelli Pydantic `VideoInfo`, `Segment`, `Transcript`, `Chunk`, `Section`, `Summary`, `Usage`, `Report` (JSON canonico).
+- `prompts.py`: `PROMPT_VERSION = "v1"`, prompt di sistema con le regole della Fase 1, prompt per il riassunto e per i video con poco parlato, numero di sezioni e punti in base alla durata.
+- `nodes.py`:
+  - 9 nodi: `ValidateURL`, `CheckCache`, `FetchMetadata`, `FetchTranscript`, `ChunkTranscript`, `SummarizeWhole`, `BuildReport`, `SaveReport`, `RenderReport`;
+  - pattern `Failure`: gli errori definitivi sono restituiti da `exec` e sollevati in `post`, quindi non vengono ritentati;
+  - `validate_summary`: controlla il numero di punti e sezioni e le parole in alfabeti non latini, e porta i timestamp sul marcatore più vicino.
+- `flow.py`: `create_flow(...)` con i rami `cached`/`new` e `single`, con gli store passati nel costruttore.
+
+**Utility, store, servizio e CLI**
+
+- `app/utils/call_llm.py`: aggiunta `call_llm_structured` (`responses.parse` con Pydantic), con calcolo di token e costo da una tabella prezzi.
+- `app/utils/youtube.py`:
+  - `parse_video_url`, con controllo del dominio, rifiuto di playlist e canali e accettazione dell'ID semplice;
+  - `get_video_metadata` via oEmbed;
+  - `fetch_transcript`, che preferisce i sottotitoli manuali in it/en e mappa ogni eccezione su un codice d'errore.
+- `app/utils/chunking.py`: stima dei token, `format_timestamp`, marcatori `[m:ss]` ogni 30 secondi, blocco unico, `snap_to_marker`.
+- `app/utils/language.py`: rileva le parole in alfabeti non latini (RNF-12).
+- `app/utils/render.py` e template Jinja2 `report.md.j2` / `report.html.j2`: report in Markdown e HTML con player incorporato, descrizione espandibile e timestamp cliccabili.
+- `app/db/stores.py`: interfacce degli store, store su file (`data/transcripts`, `data/reports`) e store in memoria.
+- `app/services/analysis.py`: `analyze(url, language, fmt)`, condiviso con la futura API web.
+- `app/cli/main.py` e `main.py`: comando `analyze --url --lang it|en --format md|json|html --out`, opzione `-v` per i log e messaggi d'errore nella lingua scelta.
+
+**Test e verifiche**
+
+- `tests/conftest.py`: transcript e video sintetici, `FakeYouTube`, `FakeLLM`, fixture con store in memoria.
+- `tests/test_utils.py`: 11 URL validi e 7 rifiutati, mappatura degli errori del transcript, timestamp, marcatori, blocco unico, rilevamento degli alfabeti.
+- `tests/test_flow.py`: 12 scenari del flow:
+  - report nuovo, cache, altra lingua con transcript riusato;
+  - retry su output non valido, fallimento LLM senza report parziale;
+  - blocco YouTube senza retry, errore di rete ritentato;
+  - video troppo lungo da transcript e da metadati, URL non valido;
+  - poco parlato, sottotitoli automatici.
+- Totale: 45 test verdi in 0,2 s; `ruff check` e `ruff format` puliti.
+- Prova reale di `call_llm_structured` su un transcript sintetico: riassunto in italiano, sezioni sui marcatori, $0,0029.
+- Prova della CLI completa con OpenAI vero e un transcript sintetico salvato in una cartella temporanea (poi cancellata): HTML in 5 s, $0,0039; la seconda esecuzione arriva dalla cache.
+- Prova reale su `aircAruvnKk` alle 18:47: `youtube_blocked` dopo una sola richiesta, senza retry, con messaggio chiaro. È il comportamento atteso, ma il criterio di uscita resta da verificare.
+
+**Correzioni durante il lavoro**
+
+- `ruff format` aveva riformattato i blocchi Python dentro `docs/design.md`: blocco `shared` riscritto e Markdown escluso da Ruff.
+- Codice d'errore `live_in_progress` rinominato in `video_unplayable`.
+- Silenziato il logger `httpx2` nell'output di `-v`.
+- Il conteggio dei timestamp nell'HTML includeva il selettore JavaScript: corretto il dato nel documento (4 sezioni, non 5).
+
+**Documentazione**
+
+- `docs/design.md`: punto aperto sulla YouTube Data API, codice d'errore aggiornato, nuova sezione 7 "Differenze tra design e implementazione".
+- Scritto `docs/phases/03-backend-cli.md`: checklist, 9 decisioni, problemi, bozza di "Cosa ho imparato", comandi e tabella delle prove fatte.
+- `docs/complete-roadmap.md`: sottofasi 3.1-3.7 spuntate e nota sullo stato e sul punto aperto.
+- `README.md`: stato della Fase 3, link alla pagina della fase, comando `analyze` nell'avvio rapido.
+
+**Resta all'autore**
+
+- Quando YouTube sblocca l'IP (di solito dopo qualche ora), lanciare la prova del criterio di uscita: `uv run python main.py -v analyze --url "https://www.youtube.com/watch?v=aircAruvnKk" --lang it`, poi lo stesso comando con `--format html`, che deve rispondere dalla cache.
+- Punto aperto futuro: creare `YOUTUBE_API_KEY` per avere descrizione e controllo della durata prima del transcript.
+- Rileggere "Cosa ho imparato" in `docs/phases/03-backend-cli.md`.
+- Commit e, dopo la prova reale, tag git `v0.3`.
