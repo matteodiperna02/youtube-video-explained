@@ -13,7 +13,7 @@ Design the flow, nodes, data and architecture before writing application code, f
 - [x] 2.3 Shared store: keys, types, who writes and who reads them: [design.md, section 4.1](../design.md#41-shared-store).
 - [x] 2.4 Utilities with input, output and purpose: [design.md, section 3](../design.md#3-utilities).
 - [x] 2.5 Every node with type, `prep`, `exec`, `post`, retries and fallback: [design.md, section 5](../design.md#5-nodes), plus the error strategy in [section 6](../design.md#6-errors-and-reliability).
-- [x] 2.6 Data schema and JSON format of the report: [architecture.md, section 3](../architecture.md#3-data-schema-draft-phase-26) and [design.md, section 4](../design.md#4-data).
+- [x] 2.6 Data schema and JSON format of the report: [architecture.md, section 3](../architecture.md#3-data-schema-final-phase-5) and [design.md, section 4](../design.md#4-data).
 - [x] 2.7 Layered architecture: [architecture.md, sections 1-2](../architecture.md#1-layers).
 
 Exit criterion: complete design doc; no application code written yet. In this phase only files in `docs/`, `README.md` and `worklog.md` were changed.

@@ -64,7 +64,7 @@ The goal is an application that, given a YouTube URL, generates a complete repor
 
 ## Proposed tech stack
 
-Everything in Python, to stay close to the tutorial and focus the effort on PocketFlow. Stack confirmed in Phase 1 ([01-analysis.md](phases/01-analysis.md)): MySQL 8, summaries in Italian or English as chosen by the user, videos up to 3 hours.
+Everything in Python, to stay close to the tutorial and focus the effort on PocketFlow. Stack confirmed in Phase 1 ([01-analysis.md](01-analysis.md)): MySQL 8, summaries in Italian or English as chosen by the user, videos up to 3 hours.
 
 | Layer | Proposed choice | Why |
 | --- | --- | --- |
@@ -122,7 +122,7 @@ Exit criterion: `docs/phases/01-analysis.md` with approved requirements, edge ca
 
 Exit criterion: complete design doc; no application code written yet.
 
-Result: [design.md](design.md), [architecture.md](architecture.md), [phases/02-design.md](phases/02-design.md). The final flow differs from the one in item 2.2 (cache before metadata, `single`/`multi` branches, `BuildReport` and `SaveReport`): reasons in [design.md, section 2.2](design.md#22-differences-from-the-roadmap).
+Result: [design.md](../design.md), [architecture.md](../architecture.md), [02-design.md](02-design.md). The final flow differs from the one in item 2.2 (cache before metadata, `single`/`multi` branches, `BuildReport` and `SaveReport`): reasons in [design.md, section 2.2](../design.md#22-differences-from-the-roadmap).
 
 ### Phase 3: Core backend from the command line
 
@@ -136,7 +136,7 @@ Result: [design.md](design.md), [architecture.md](architecture.md), [phases/02-d
 
 Exit criterion: `python main.py analyze --url ...` produces a complete report for a 10-20 minute video.
 
-Status: implemented and tested ([phases/03-backend-cli.md](phases/03-backend-cli.md)); the check on a real video is still missing, postponed while YouTube blocks the IP. Open point: YouTube Data API key (metadata comes from oEmbed for now, without description).
+Status: implemented and tested ([03-backend-cli.md](03-backend-cli.md)); the check on a real video is still missing, postponed while YouTube blocks the IP. Open point: YouTube Data API key (metadata comes from oEmbed for now, without description).
 
 ### Phase 4: Summary quality and flow reliability
 
@@ -149,7 +149,7 @@ Status: implemented and tested ([phases/03-backend-cli.md](phases/03-backend-cli
 
 Exit criterion: a 2-3 hour video is summarized without context errors; the 5 reference videos get a summary judged good.
 
-Status: 4.1-4.5 implemented and tested ([phases/04-quality-map-reduce.md](phases/04-quality-map-reduce.md)). A 3-hour transcript is summarized without context errors (7 chunks, 29.5 s, $0.082). Item 4.6, the comparison on the 5 reference videos, is waiting for YouTube to unblock the IP.
+Status: 4.1-4.5 implemented and tested ([04-quality-map-reduce.md](04-quality-map-reduce.md)). A 3-hour transcript is summarized without context errors (7 chunks, 29.5 s, $0.082). Item 4.6, the comparison on the 5 reference videos, is waiting for YouTube to unblock the IP.
 
 ### Phase 5: MySQL database, accounts and history (still from the CLI)
 
@@ -163,18 +163,20 @@ Status: 4.1-4.5 implemented and tested ([phases/04-quality-map-reduce.md](phases
 
 Exit criterion: from the CLI a user analyzes a video, finds it in `history` and reopens it without new LLM calls.
 
-Status: implemented and tested ([phases/05-mysql-accounts.md](phases/05-mysql-accounts.md)). The exit criterion passes with fake YouTube and LLM on SQLite and MySQL; the run on a real video waits for YouTube to unblock the IP. Extra commands: `logout`, `whoami`, `forget <id>`, `history --search`. Extra table: `sessions`.
+Status: implemented and tested ([05-mysql-accounts.md](05-mysql-accounts.md)). The exit criterion passes with fake YouTube and LLM on SQLite and MySQL; the run on a real video waits for YouTube to unblock the IP. Extra commands: `logout`, `whoami`, `forget <id>`, `history --search`. Extra table: `sessions`.
 
 ### Phase 6: Web API (backend for the frontend)
 
-- [ ] 6.1 FastAPI application that reuses the core and the repository layer without duplicating logic.
-- [ ] 6.2 Authentication: sign-up, login, logout with a session cookie; CSRF protection.
-- [ ] 6.3 Endpoints: `POST /analyses`, `GET /analyses/{id}` (status and report), `GET /history`.
-- [ ] 6.4 Background processing: an analysis takes minutes, so a job with a status is created (queued, running, done, error) and the client polls it.
-- [ ] 6.5 Limits: number of analyses per user per day, maximum video duration.
-- [ ] 6.6 OpenAPI documentation generated and checked.
+- [x] 6.1 FastAPI application that reuses the core and the repository layer without duplicating logic.
+- [x] 6.2 Authentication: sign-up, login, logout with a session cookie; CSRF protection.
+- [x] 6.3 Endpoints: `POST /analyses`, `GET /analyses/{id}` (status and report), `GET /history`.
+- [x] 6.4 Background processing: an analysis takes minutes, so a job with a status is created (queued, running, done, error) and the client polls it.
+- [x] 6.5 Limits: number of analyses per user per day, maximum video duration.
+- [x] 6.6 OpenAPI documentation generated and checked.
 
 Exit criterion: the whole flow works through the API, tested with FastAPI's `/docs` page.
+
+Status: implemented and tested ([06-web-api.md](06-web-api.md)). The whole flow passes through the API with fake YouTube and LLM, on SQLite and MySQL; the real server was checked with `/docs` and `curl` on sample data from the cache. A new real video waits, like the previous phases, for YouTube to unblock the IP. Endpoints are under `/api/`; extra: `DELETE /api/history/{id}`, `GET /api/history/{id}?format=md|html`, `GET /api/health`. New table `analysis_jobs` ([database.md](../database.md)).
 
 ### Phase 7: Web frontend and UX
 

@@ -4,7 +4,7 @@
 
 **Initial analysis**
 
-- Read the roadmap in `docs/complete-roadmap.md` and checked the state of the repo: only `README.md`, `docs/` and an empty `worklog.md`.
+- Read the roadmap in `docs/phases/complete-roadmap.md` and checked the state of the repo: only `README.md`, `docs/` and an empty `worklog.md`.
 - Checked the environment: system Python 3.9.6, `uv` available, no LLM key in the environment.
 
 **0.1 - PocketFlow study**
@@ -56,7 +56,7 @@
 
 **Documentation and wrap-up**
 
-- Updated `docs/complete-roadmap.md`: LLM row of the stack (OpenAI, `gpt-5.4-mini`) and Phase 0 checklist ticked.
+- Updated `docs/phases/complete-roadmap.md`: LLM row of the stack (OpenAI, `gpt-5.4-mini`) and Phase 0 checklist ticked.
 - Updated `README.md`: Phase 0 done, `OPENAI_API_KEY` in the quick start.
 - Rewrote `docs/phases/00-setup.md`:
   - complete checklist and decisions made (including the switch to OpenAI);
@@ -123,7 +123,7 @@
   - 10 non-functional requirements with measurements;
   - 14 edge cases with verification, behavior and message;
   - report format, decisions, problems, draft of "What I learned", commands to try.
-- Updated `docs/complete-roadmap.md`: Phase 1 checklist ticked, stack marked as confirmed.
+- Updated `docs/phases/complete-roadmap.md`: Phase 1 checklist ticked, stack marked as confirmed.
 - Updated `README.md`: Phase 1 done, link to the document.
 - Final check: 5 green tests, `ruff check` and `ruff format` clean.
 
@@ -183,7 +183,7 @@
 
 - Compared the 15 Phase 1 edge cases with the design. One was missing, the simultaneous request of the same video; added job deduplication to `design.md` and `architecture.md` (with an index on `analysis_jobs`).
 - Wrote `docs/phases/02-design.md`: checklist, 12 decisions with discarded alternatives, problems, draft of "What I learned", how to verify.
-- Updated `docs/complete-roadmap.md`: Phase 2 checklist ticked and a note with links to the documents and the flow differences.
+- Updated `docs/phases/complete-roadmap.md`: Phase 2 checklist ticked and a note with links to the documents and the flow differences.
 - Updated `README.md`: Phase 2 done and links to the documents.
 - Checked all relative links and anchors of the documents with a Python script: no errors.
 - No code files changed (exit criterion of the phase).
@@ -261,7 +261,7 @@
 
 - `docs/design.md`: open point on the YouTube Data API, error code updated, new section 7 "Differences between design and implementation".
 - Wrote `docs/phases/03-backend-cli.md`: checklist, 9 decisions, problems, draft of "What I learned", commands and a table of the runs done.
-- `docs/complete-roadmap.md`: sub-phases 3.1-3.7 ticked and a note on the status and the open point.
+- `docs/phases/complete-roadmap.md`: sub-phases 3.1-3.7 ticked and a note on the status and the open point.
 - `README.md`: Phase 3 status, link to the phase page, `analyze` command in the quick start.
 
 **Left to the author**
@@ -355,7 +355,7 @@
   - `MAP_CONCURRENCY`;
   - real measurement for 3 hours;
   - new section 8 "Differences between design and implementation (Phase 4)".
-- `docs/complete-roadmap.md`: 4.1-4.5 ticked, note on the status.
+- `docs/phases/complete-roadmap.md`: 4.1-4.5 ticked, note on the status.
 - `README.md`: Phase 4 status and link to the page.
 
 **Left to the author**
@@ -368,7 +368,7 @@
 
 ## Translation of the documentation
 
-- Translated into English every Markdown document that was in Italian: `worklog.md`, `docs/complete-roadmap.md`, `docs/design.md`, `docs/architecture.md` and the 6 pages in `docs/phases/`. `README.md` was already in English.
+- Translated into English every Markdown document that was in Italian: `worklog.md`, `docs/phases/complete-roadmap.md`, `docs/design.md`, `docs/architecture.md` and the 6 pages in `docs/phases/`. `README.md` was already in English.
 - Updated the section anchors in the links (e.g. `design.md#22-differences-from-the-roadmap`, `01-analysis.md#7-report-format-15`).
 - Renamed the phase pages with Italian names (`git mv`): `01-analisi.md` → `01-analysis.md`, `01-riassunti-manuali.md` → `01-manual-summaries.md`, `04-qualita-map-reduce.md` → `04-quality-map-reduce.md`; updated the references in the docs, `README.md`, the worklog and the comments in `app/core/prompts.py` and `app/core/schemas.py`.
 - Kept unchanged: requirement IDs (`RF-*`, `RNF-*`, used in the code) and the Italian version of the GitHub description in the roadmap.
@@ -447,7 +447,7 @@
 - New `docs/phases/05-mysql-accounts.md`: checklist, 13 decisions, problems, draft of "What I learned", commands and checks.
 - `docs/architecture.md`: final schema with `sessions`, notes on transcripts and dates, updated folder structure.
 - `docs/design.md`: `DATABASE_URL` and `SESSION_DAYS` parameters, new section 9 "Differences between design and implementation (Phase 5)".
-- `docs/complete-roadmap.md`: 5.1-5.7 checked, status note.
+- `docs/phases/complete-roadmap.md`: 5.1-5.7 checked, status note.
 - `README.md`: Phase 5 status, quick start with Docker and Alembic, repository layout.
 - `README.md`: new section "Querying the database":
   - MySQL shell in the container, with the credentials taken from the container environment;
@@ -476,3 +476,119 @@
 - Review "What I learned" in `docs/phases/05-mysql-accounts.md`.
 - Commit and tag `v0.5`.
 - MySQL keeps running in Docker (`docker compose stop db` to stop it; data stay in the volume).
+
+## Roadmap moved to `docs/phases/`
+
+- The author moved `docs/complete-roadmap.md` to `docs/phases/complete-roadmap.md`. Updated the references:
+  - `README.md` (link to the full plan);
+  - `docs/phases/01-analysis.md` (link to the tech stack section);
+  - the 8 mentions in this worklog.
+- Fixed the relative links inside the roadmap, which broke with the move (`phases/…` → same folder, `design.md` and `architecture.md` → `../`).
+- Found and fixed an older broken anchor: `docs/phases/02-design.md` pointed to `architecture.md#3-data-schema-draft-phase-26`, a section renamed in Phase 5.
+- Link check over all 13 Markdown files: no errors.
+
+## Phase 6 - Web API with FastAPI (implemented, real-video check pending)
+
+**Premises**
+
+- YouTube still blocks the IP and the OpenAI budget is limited: no calls to YouTube or OpenAI in this phase. Tests use fake YouTube and LLM; the real server was checked only on reports from the cache.
+
+**Dependencies, configuration and database**
+
+- Added `fastapi` (0.168), `uvicorn[standard]`, and `httpx` in the `dev` group (FastAPI's test client).
+- `app/config.py` and `.env.example`: `DAILY_ANALYSIS_LIMIT` (20, RNF-7), `MAX_CONCURRENT_JOBS` (2), `COOKIE_SECURE` (false; true in production).
+- `app/db/models.py`: `AnalysisJob` model. UUID key; `user_id` FK with cascade; `youtube_id` and `language` as values; status; error code; `report_id` FK `ON DELETE SET NULL`; indexes `(user_id, created_at)` and `(youtube_id, language, status)`.
+- Second Alembic migration `9eebcf9085e6`, autogenerated on the development MySQL. Its `downgrade` dropped indexes needed by foreign keys (MySQL error 1553, as in Phase 5), so it was rewritten to drop only the table. Checked `upgrade → downgrade → upgrade` and `alembic check`.
+- `app/db/repositories.py`: `JobRepository`, with these operations:
+  - create;
+  - get, optionally only the user's own;
+  - active job for the same video and language;
+  - count over 24 hours;
+  - status changes;
+  - `fail_unfinished`, for the startup recovery.
+- `app/services/backend.py`: `Backend.jobs`.
+- `app/core/errors.py`: new codes `daily_limit`, `job_interrupted` and `internal_error`, in Italian and English.
+
+**Job service** (`app/services/jobs.py`, no FastAPI inside)
+
+- `submit`:
+  - link check without network;
+  - a cache hit goes to the history and is returned at once, without a job;
+  - the same user's active job is returned again;
+  - daily limit check;
+  - otherwise a new `queued` job.
+- `run`: in a worker thread, with a semaphore (`MAX_CONCURRENT_JOBS`) and a lock per (video, language). It calls the same `analyze` as the CLI and records `done` with `report_id`, or `error` with the code (`internal_error` for unexpected exceptions).
+- `recover`: at startup, `queued`/`running` jobs become `error` / `job_interrupted`.
+
+**Web layer** (`app/web/`)
+
+- `main.py`, `create_app()`:
+  - lifespan with the job recovery;
+  - middleware that gives every client the CSRF cookie;
+  - error handlers, routers, `/` → `/docs`;
+  - refuses to start without `DATABASE_URL`.
+- `deps.py`:
+  - `session` cookie (HttpOnly, SameSite=Lax, Secure configurable);
+  - current user from the `sessions` table;
+  - CSRF double-submit check (`csrftoken` cookie = `X-CSRF-Token` header) on every POST and DELETE;
+  - `Annotated` aliases `CurrentUser`, `Ctx`, `SessionToken`.
+- `errors.py`: `ApiError` and the uniform body `{"error": {"code", "message"}}`; `AccountError` → 400; database down → 503.
+- `schemas.py`: Pydantic models for requests and responses; datetimes returned in UTC.
+- `routes/`:
+  - `auth` (`csrf`, `register` with automatic login, `login`, `logout`, `me`);
+  - `analyses` (`POST` → 200 from the cache or 202 with a job; `GET /{job_id}` with the report or the error in the job's language);
+  - `history` (list with search, report as `json`/`md`/`html`, `DELETE`);
+  - `system` (`health`).
+- OpenAPI: tags, descriptions, examples, every response code, security schemes `sessionCookie` and `csrfToken` (Authorize button in `/docs`).
+
+**Tests**
+
+- `tests/test_api.py`, 23 tests (47 runs: SQLite and MySQL, two link cases):
+  - exit criterion through the API;
+  - CSRF;
+  - cookie attributes;
+  - no login, login and logout, session deleted in the database, registration errors;
+  - invalid and unsupported links with no job created;
+  - failed job with the message in Italian;
+  - video too long, with the limit in the message;
+  - unexpected error;
+  - privacy of jobs and reports;
+  - a second user served from the cache;
+  - daily limit (429 with `Retry-After`; cache still allowed);
+  - `forget` keeps the cached report;
+  - search and parameter validation;
+  - deduplication, a single job at a time per video, cap on concurrent jobs, startup recovery;
+  - OpenAPI, `health`, start without MySQL.
+- Problem fixed: the two thread tests failed on SQLite (`InterfaceError`) because the in-memory test database shares one connection across threads. They now use a file SQLite with a normal pool, plus MySQL.
+- Fixed two mistakes in my own tests: UTC is serialized as `Z`, and the case of an expected text.
+- Ruff flagged `Depends()` as a parameter default (B008): moved to `Annotated` aliases.
+- Total: 188 green tests in about 6 s, MySQL included, 3 runs with thread warnings as errors; `ruff check` and `ruff format` clean.
+
+**Check on the real server**
+
+- `uvicorn` on `yve_test` filled with the sample data, checked with `curl`:
+  - `health` and `/docs` answer;
+  - login without a CSRF token → 403, login → 200 with cookies;
+  - history;
+  - analysis of a cached video → 200 with the report, added to the history;
+  - Vimeo link → 422 with the message in Italian;
+  - report as HTML;
+  - another user's report → 404;
+  - logout → 204, then `me` → 401.
+- Server stopped at the end; no calls to YouTube or OpenAI.
+
+**Documentation**
+
+- `experiments/sample_db.py`: seeds `analysis_jobs` too (8 `done`, 1 `youtube_blocked` error, 1 `queued`); the snapshot sorts jobs by date.
+- `docs/database.md`: `analysis_jobs` in the ER schema (entity ANALYSIS JOB, relationships *starts* and *produces*), the logical schema, the table details, the referential actions, "who writes", and the sample rows (regenerated); new business rules; current revision `9eebcf9085e6`.
+- `docs/architecture.md`: sequence diagram of the web analysis as implemented, notes on threads, locks and recovery, folder structure of `app/web` and `app/services/jobs.py`.
+- `docs/design.md`: new section 10 "Differences between design and implementation (Phase 6)"; link to it from the edge case of simultaneous requests.
+- New `docs/phases/06-web-api.md`: checklist with the endpoint table, 13 decisions, problems, draft of "What I learned", how to try it, checks done.
+- `docs/phases/complete-roadmap.md`: 6.1-6.6 checked, status note. `README.md`: Phase 6 status and link, `uvicorn` command in the quick start, layout, table list.
+- Link check over all 14 Markdown files: no errors. `yve_test` filled again with the sample data after the tests.
+
+**Left to the author**
+
+- When YouTube unblocks the IP: from `/docs`, register, `POST /api/analyses` with a real video, poll until `done`, `history`, report as HTML, the same request again from the cache (exit criterion with a real video), together with the checks of Phases 3-5.
+- Review "What I learned" in `docs/phases/06-web-api.md`.
+- Commit and tag `v0.6`.

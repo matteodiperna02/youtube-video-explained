@@ -24,6 +24,10 @@ class Settings:
     # Phase 5: MySQL. Without it the app uses the file stores and has no accounts.
     database_url: str | None = None
     session_days: int = 30
+    # Phase 6: web API.
+    daily_analysis_limit: int = 20  # new analyses per user in 24 hours (RNF-7); cache is free
+    max_concurrent_jobs: int = 2  # analyses running at the same time in the web server
+    cookie_secure: bool = False  # True in production (HTTPS): cookies only over HTTPS
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -41,4 +45,7 @@ class Settings:
             map_concurrency=int(os.getenv("MAP_CONCURRENCY", "4")),
             database_url=os.getenv("DATABASE_URL") or None,
             session_days=int(os.getenv("SESSION_DAYS", "30")),
+            daily_analysis_limit=int(os.getenv("DAILY_ANALYSIS_LIMIT", "20")),
+            max_concurrent_jobs=int(os.getenv("MAX_CONCURRENT_JOBS", "2")),
+            cookie_secure=os.getenv("COOKIE_SECURE", "false").lower() in ("1", "true", "yes"),
         )

@@ -33,6 +33,7 @@ from app.core.prompts import PROMPT_VERSION
 from app.core.schemas import Report, Segment, Transcript
 from app.db.database import make_engine, make_session_factory
 from app.db.repositories import (
+    JobRepository,
     SqlHistoryStore,
     SqlReportStore,
     SqlTranscriptStore,
@@ -40,7 +41,16 @@ from app.db.repositories import (
 )
 from app.services.accounts import AccountService
 
-TABLES = ["users", "sessions", "videos", "transcripts", "reports", "user_reports"]
+# (table, sort column): analysis_jobs has a UUID key, so it is sorted by date.
+TABLES = [
+    ("users", "id"),
+    ("sessions", "id"),
+    ("videos", "id"),
+    ("transcripts", "id"),
+    ("reports", "id"),
+    ("user_reports", "id"),
+    ("analysis_jobs", "created_at"),
+]
 MODEL = "gpt-5.4-mini"
 PRICE_IN, PRICE_OUT = 0.75, 4.50  # USD per 1M tokens (docs/phases/01-analysis.md)
 
@@ -83,6 +93,11 @@ REQUESTS = [
 USERS = ["alice@example.com", "bob@example.com", "carla@example.com"]
 LOGINS = ["alice@example.com", "bob@example.com", "alice@example.com", "carla@example.com"]
 PASSWORD = "sample-password"
+# Web jobs that did not produce a report (Phase 6): (user, video, language, error or None).
+OTHER_JOBS = [
+    ("bob@example.com", "9bZkp7q19f0", "it", "youtube_blocked"),
+    ("alice@example.com", "jNQXAC9IVRw", "it", None),  # still queued
+]
 
 
 def default_url() -> str:
@@ -160,6 +175,7 @@ def seed(url: str) -> None:
     transcripts = SqlTranscriptStore(factory)
     reports = SqlReportStore(factory)
     history = SqlHistoryStore(factory)
+    jobs = JobRepository(factory)
 
     user_ids = {email: accounts.register(email, PASSWORD).id for email in USERS}
     for email in LOGINS:
@@ -179,17 +195,25 @@ def seed(url: str) -> None:
     report_ids: dict[tuple[str, str], str] = {}
     for email, youtube_id, lang in REQUESTS:
         key = (youtube_id, lang)
-        if key not in report_ids:  # cache miss: the flow would save a new report
+        if key not in report_ids:  # cache miss: a web job runs the flow, which saves a report
+            job = jobs.create(user_ids[email], youtube_id, lang)
+            jobs.set_running(job.id)
             report_ids[key] = reports.save(
                 make_report(youtube_id, lang, saved[youtube_id]), PROMPT_VERSION
             )
-        history.add(user_ids[email], report_ids[key])
+            jobs.set_done(job.id, int(report_ids[key]))
+        history.add(user_ids[email], report_ids[key])  # cache hit: no job, history only
+    for email, youtube_id, lang, error in OTHER_JOBS:
+        job = jobs.create(user_ids[email], youtube_id, lang)
+        if error:
+            jobs.set_running(job.id)
+            jobs.set_error(job.id, error)
 
     engine.dispose()
     print(
         f"Seeded {make_url(url).database}: {len(USERS)} users, {len(LOGINS)} sessions, "
         f"{len(VIDEOS)} videos, {len(TRANSCRIPTS)} transcripts, {len(report_ids)} reports, "
-        f"{len(REQUESTS)} history requests."
+        f"{len(REQUESTS)} history requests, {len(report_ids) + len(OTHER_JOBS)} jobs."
     )
 
 
@@ -222,9 +246,9 @@ def cell(value, column: str) -> str:
 def snapshot(url: str) -> None:
     engine = make_engine(url)
     with engine.connect() as conn:
-        for table in TABLES:
+        for table, order in TABLES:
             total = conn.scalar(text(f"SELECT COUNT(*) FROM {table}"))
-            result = conn.execute(text(f"SELECT * FROM {table} ORDER BY id LIMIT 5"))
+            result = conn.execute(text(f"SELECT * FROM {table} ORDER BY {order} LIMIT 5"))
             columns = list(result.keys())
             print(f"#### `{table}` ({total} rows)\n")
             print("| " + " | ".join(columns) + " |")

@@ -172,7 +172,7 @@ Decided after summarizing a short and a long video by hand and comparing them wi
 
 ## 8. Confirmed stack and decisions (1.6)
 
-The [roadmap](../complete-roadmap.md#proposed-tech-stack) stack is confirmed. Decisions made in this phase:
+The [roadmap](complete-roadmap.md#proposed-tech-stack) stack is confirmed. Decisions made in this phase:
 
 | Decision | Discarded alternatives | Reason |
 | --- | --- | --- |

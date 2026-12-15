@@ -5,6 +5,7 @@ The same models work on MySQL 8 (development and production) and on SQLite
 Datetimes are stored in UTC without a time zone.
 """
 
+import uuid
 from datetime import UTC, datetime
 from decimal import Decimal
 
@@ -139,3 +140,38 @@ class UserReport(Base):
     is_favorite: Mapped[bool] = mapped_column(Boolean, default=False)
 
     report: Mapped[ReportRow] = relationship()
+
+
+JOB_STATUSES = ("queued", "running", "done", "error")
+
+
+def new_job_id() -> str:
+    return str(uuid.uuid4())
+
+
+class AnalysisJob(Base):
+    """A web analysis running in the background (Phase 6); the browser polls its status.
+
+    Reports taken from the cache do not create a job. `youtube_id` and `language`
+    are kept as values, not as a foreign key: the video row does not exist yet
+    when the job is created.
+    """
+
+    __tablename__ = "analysis_jobs"
+    __table_args__ = (
+        Index("ix_analysis_jobs_user_id_created_at", "user_id", "created_at"),
+        Index("ix_analysis_jobs_youtube_id_language_status", "youtube_id", "language", "status"),
+    )
+
+    id: Mapped[str] = mapped_column(CHAR(36), primary_key=True, default=new_job_id)  # UUID4
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    youtube_id: Mapped[str] = mapped_column(CHAR(11))
+    language: Mapped[str] = mapped_column(CHAR(2))
+    status: Mapped[str] = mapped_column(String(16), default="queued")  # JOB_STATUSES
+    error_code: Mapped[str | None] = mapped_column(String(32))
+    # SET NULL: deleting a report must not delete the record that a job ran.
+    report_id: Mapped[int | None] = mapped_column(
+        ForeignKey("reports.id", ondelete="SET NULL"), index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(Timestamp, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(Timestamp, default=utcnow)

@@ -19,10 +19,13 @@ dependencies = [
     "pymysql>=1.1",
     "cryptography>=43",
     "argon2-cffi>=23.1",
+    "fastapi>=0.168.1",
+    "uvicorn[standard]>=0.57.0",
 ]
 
 [dependency-groups]
 dev = [
+    "httpx>=0.29.0",
     "pytest>=8",
     "ruff>=0.8",
 ]

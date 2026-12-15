@@ -1,6 +1,6 @@
 # Database
 
-Reference for the MySQL database added in Phase 5: conceptual (ER) schema, logical schema, physical details and sample rows of every table. How it was built and why is in [phases/05-mysql-accounts.md](phases/05-mysql-accounts.md); how to open a shell and run queries is in the [README](../README.md#querying-the-database).
+Reference for the MySQL database added in Phase 5 and extended in Phase 6 (`analysis_jobs`): conceptual (ER) schema, logical schema, physical details and sample rows of every table. How it was built and why is in [phases/05-mysql-accounts.md](phases/05-mysql-accounts.md) and [phases/06-web-api.md](phases/06-web-api.md); how to open a shell and run queries is in the [README](../README.md#querying-the-database).
 
 ## 1. Overview
 
@@ -12,7 +12,7 @@ Reference for the MySQL database added in Phase 5: conceptual (ER) schema, logic
 | Databases | `yve` (development), `yve_test` (tests, reset by every MySQL test run) |
 | Application user | `yve_app`: all rights on `yve` and `yve_test` only, never root |
 | Schema source | SQLAlchemy models in [app/db/models.py](../app/db/models.py) |
-| Migrations | Alembic, [app/db/migrations/versions/](../app/db/migrations/versions/); current revision `386a8b08dd4e` (initial schema) |
+| Migrations | Alembic, [app/db/migrations/versions/](../app/db/migrations/versions/); revisions `386a8b08dd4e` (initial schema, Phase 5) and `9eebcf9085e6` (`analysis_jobs`, Phase 6, current) |
 | Access from code | [app/db/repositories.py](../app/db/repositories.py), chosen by [app/services/backend.py](../app/services/backend.py) when `DATABASE_URL` is set |
 
 The same models also run on in-memory SQLite in the fast tests. The only differences: `BIGINT` keys become `INTEGER` (SQLite auto-increments only `INTEGER PRIMARY KEY`) and `DATETIME(6)` becomes SQLite's text datetime.
@@ -21,7 +21,7 @@ All datetimes are UTC without a time zone, written by the application (`utcnow()
 
 ## 2. Conceptual schema (ER)
 
-Five entities and four relationships. The history is the many-to-many relationship *requests* between users and reports, with its own attributes.
+Six entities and six relationships. The history is the many-to-many relationship *requests* between users and reports, with its own attributes. ANALYSIS JOB (Phase 6) records a web analysis running in the background.
 
 ```mermaid
 flowchart LR
@@ -30,11 +30,14 @@ flowchart LR
     V[VIDEO]
     T[TRANSCRIPT]
     R[REPORT]
+    J[ANALYSIS JOB]
 
     OPENS{opens}
     REQ{requests}
     HAS{has}
     SUM{summarized in}
+    STARTS{starts}
+    PROD{produces}
 
     RA([requested_at]) --- REQ
     RF([is_favorite]) --- REQ
@@ -47,6 +50,10 @@ flowchart LR
     HAS ---|"(1,1)"| T
     V ---|"(0,N)"| SUM
     SUM ---|"(1,1)"| R
+    U ---|"(0,N)"| STARTS
+    STARTS ---|"(1,1)"| J
+    J ---|"(0,1)"| PROD
+    PROD ---|"(0,N)"| R
 ```
 
 Cardinalities are in (min, max) notation, read from the entity next to them: a user opens from 0 to N sessions, a session belongs to exactly one user.
@@ -60,6 +67,7 @@ Cardinalities are in (min, max) notation, read from the entity next to them: a u
 | VIDEO | `id` (also unique: `youtube_id`) | youtube_id, title, channel, description, duration_seconds, published_at, thumbnail_url, fetched_at | A YouTube video, shared by all users. |
 | TRANSCRIPT | external: VIDEO + language_code + is_generated | language_code, is_generated, segments, fetched_at | A subtitle track, downloaded once and reused (RNF-11). |
 | REPORT | external: VIDEO + language + prompt_version | language, prompt_version, model, report, input_tokens, output_tokens, cost_usd, created_at | A summary. Shared by all users: it is the cache. |
+| ANALYSIS JOB | `id` (UUID) | youtube_id, language, status, error_code, created_at, updated_at | A web analysis in the background: `queued` → `running` → `done` or `error`. Not linked to VIDEO: the video row may not exist yet when the job starts. |
 
 ### Relationships
 
@@ -69,16 +77,20 @@ Cardinalities are in (min, max) notation, read from the entity next to them: a u
 | requests (history) | USER – REPORT | N : M | Attributes `requested_at`, `is_favorite`. Asking again for the same report updates `requested_at`, it does not add a second entry. |
 | has | VIDEO – TRANSCRIPT | 1 : N | One track per (language, manual/auto-generated). Today the flow saves one track per video. |
 | summarized in | VIDEO – REPORT | 1 : N | One report per (language, prompt version): `it` and `en`, and a new report when the prompt changes. |
+| starts | USER – ANALYSIS JOB | 1 : N | Deleting a user deletes their jobs. |
+| produces | ANALYSIS JOB – REPORT | N : 1, optional | Only a `done` job has a report. Several jobs can point to the same report (two languages are two reports; the same report again comes from the cache, without a job). |
 
 Business rules that the schema alone does not enforce (checked by the code):
 - `language` is `it` or `en` (Pydantic `Literal` in [app/core/schemas.py](../app/core/schemas.py));
 - a user sees a report only through their own history (`HistoryRepository.get_report`);
 - expired sessions are refused, and deleted at the next login of any user;
-- a video longer than `MAX_VIDEO_SECONDS` never gets a report.
+- a video longer than `MAX_VIDEO_SECONDS` never gets a report;
+- `analysis_jobs.status` is one of `queued`, `running`, `done`, `error`; `report_id` is set only with `done`, `error_code` only with `error` (`JobRepository`);
+- at most one active job per user, video and language; at most `DAILY_ANALYSIS_LIMIT` new jobs per user in 24 hours (`JobService.submit`).
 
 ## 3. Logical schema
 
-The N:M relationship becomes the table `user_reports`; the 1:N relationships become foreign keys on the N side. Every table has a surrogate key `id` (`BIGINT AUTO_INCREMENT`); the natural keys are `UNIQUE` constraints.
+The N:M relationship becomes the table `user_reports`; the 1:N relationships become foreign keys on the N side. Every table has a surrogate key `id` (`BIGINT AUTO_INCREMENT`), except `analysis_jobs`, whose key is a random UUID: the client sees it in URLs, and a counter would let a user guess how many analyses the others run. The natural keys are `UNIQUE` constraints.
 
 Relational notation (PK = primary key, UQ = unique, FK → referenced table):
 
@@ -94,6 +106,8 @@ reports      (id PK, video_id FK → videos, language, prompt_version, model, re
               UQ (video_id, language, prompt_version)
 user_reports (id PK, user_id FK → users, report_id FK → reports, requested_at, is_favorite)
               UQ (user_id, report_id)
+analysis_jobs (id PK, user_id FK → users, youtube_id, language, status, error_code,
+              report_id FK → reports (nullable), created_at, updated_at)
 ```
 
 ```mermaid
@@ -103,6 +117,8 @@ erDiagram
     reports ||--o{ user_reports : "report_id"
     videos ||--o{ transcripts : "video_id"
     videos ||--o{ reports : "video_id"
+    users ||--o{ analysis_jobs : "user_id"
+    reports |o--o{ analysis_jobs : "report_id"
 
     users {
         bigint id PK
@@ -155,9 +171,20 @@ erDiagram
         datetime(6) requested_at
         tinyint(1) is_favorite
     }
+    analysis_jobs {
+        char(36) id PK "UUID4"
+        bigint user_id FK
+        char(11) youtube_id
+        char(2) language
+        varchar(16) status
+        varchar(32) error_code "nullable"
+        bigint report_id FK "nullable"
+        datetime(6) created_at
+        datetime(6) updated_at
+    }
 ```
 
-The schema is in third normal form, with one deliberate exception: the `report` JSON repeats the video metadata and the token counts. The JSON is the canonical report ([01-analysis.md, section 7](phases/01-analysis.md#7-report-format-15)), returned as it is by `show` and by the future web API. The repeated values are columns too, so they can be filtered and summed in SQL (costs per day, videos per channel). The reasons are in [architecture.md, section 3](architecture.md#3-data-schema-final-phase-5).
+The schema is in third normal form, with one deliberate exception: the `report` JSON repeats the video metadata and the token counts. The JSON is the canonical report ([01-analysis.md, section 7](phases/01-analysis.md#7-report-format-15)), returned as it is by `show` and by the web API. The repeated values are columns too, so they can be filtered and summed in SQL (costs per day, videos per channel). The reasons are in [architecture.md, section 3](architecture.md#3-data-schema-final-phase-5).
 
 ## 4. Tables in detail
 
@@ -240,17 +267,37 @@ Unique `(video_id, language, prompt_version)` is the **cache key**: before calli
 
 Unique `(user_id, report_id)`: one entry per user and report. Index `ix_user_reports_user_id_requested_at` serves the history query (`WHERE user_id = ? ORDER BY requested_at DESC`).
 
+### `analysis_jobs` (Phase 6)
+
+| Column | Type | Description |
+| --- | --- | --- |
+| `id` | `CHAR(36)` PK | Random UUID4, generated by the application. It is the `job_id` of the API. |
+| `user_id` | `BIGINT` FK → `users.id`, `ON DELETE CASCADE` | Who started the analysis. |
+| `youtube_id` | `CHAR(11)` | Video to analyze. A value, not a foreign key: the `videos` row is created later, by the flow. |
+| `language` | `CHAR(2)` | Summary language: `it` or `en`. |
+| `status` | `VARCHAR(16)` | `queued` (waiting for a free worker or for another job on the same video), `running`, `done`, `error`. |
+| `error_code` | `VARCHAR(32)` *null* | Domain error code with `error` (`youtube_blocked`, `video_too_long`, `summary_failed`, `job_interrupted`, …): the API turns it into a message in the job's language. |
+| `report_id` | `BIGINT` FK → `reports.id`, `ON DELETE SET NULL` *null* | The report produced, with `done`. Index `ix_analysis_jobs_report_id`. |
+| `created_at` | `DATETIME(6)` | Request time: the daily limit counts the jobs of the last 24 hours. |
+| `updated_at` | `DATETIME(6)` | Last status change. |
+
+Indexes:
+- `ix_analysis_jobs_user_id_created_at` `(user_id, created_at)`: the daily limit (RNF-7), `WHERE user_id = ? AND created_at >= ?`. It also serves the foreign key on `user_id`;
+- `ix_analysis_jobs_youtube_id_language_status` `(youtube_id, language, status)`: finds an active job for the same video and language (deduplication).
+
+Reports taken from the cache create no job, so they do not count toward the limit. At startup the web server marks the jobs left `queued` or `running` by a stopped process as `error` / `job_interrupted`.
+
 ### `alembic_version`
 
-Managed by Alembic: one row with the revision the schema is at (`386a8b08dd4e`). Never edit it by hand.
+Managed by Alembic: one row with the revision the schema is at (`9eebcf9085e6`). Never edit it by hand.
 
 ### Referential actions
 
 | Deleted row | Effect |
 | --- | --- |
-| a user | their sessions and history entries are deleted; reports stay (they are a shared cache) |
-| a video | its transcripts and reports are deleted, and with the reports the history entries that point to them |
-| a report | the history entries that point to it are deleted |
+| a user | their sessions, history entries and jobs are deleted; reports stay (they are a shared cache) |
+| a video | its transcripts and reports are deleted, and with the reports the history entries that point to them; the jobs stay, with `report_id` set to *null* |
+| a report | the history entries that point to it are deleted; the jobs that produced it keep their status, with `report_id` *null* |
 | a history entry (`forget <id>`) | nothing else: the report stays in the cache for other users |
 
 ### Who writes each table
@@ -262,7 +309,8 @@ Managed by Alembic: one row with the revision the schema is at (`386a8b08dd4e`).
 | `videos` | `_get_or_create_video`, `_update_video` | first transcript or report of a video; every report save |
 | `transcripts` | `SqlTranscriptStore.save` | `FetchTranscript` node, only on a cache miss |
 | `reports` | `SqlReportStore.save` | `SaveReport` node, after a new summary |
-| `user_reports` | `SqlHistoryStore.add`, `HistoryRepository.remove` | `SaveReport` for new and cached reports of a logged-in user; `forget` |
+| `user_reports` | `SqlHistoryStore.add`, `HistoryRepository.remove` | `SaveReport` for new and cached reports of a logged-in user; a cached report asked from the web (`JobService.submit`); `forget` and `DELETE /api/history/{id}` |
+| `analysis_jobs` | `JobRepository` | `POST /api/analyses` on a cache miss (`queued`); the worker (`running`, `done`, `error`); web server startup (`job_interrupted`) |
 
 ## 5. Sample data
 
@@ -274,10 +322,12 @@ The development database `yve` is still empty: real runs are waiting for YouTube
 
 Transcripts and summaries are synthetic (`Synthetic transcript text…`, `[sample]`); titles and durations are those of the videos used in the earlier phases; tokens and costs are estimates based on the Phase 1 measurements. Users: `alice@example.com`, `bob@example.com`, `carla@example.com` (password `sample-password`).
 
-The script simulates 9 requests:
-- `alice` and `bob` both ask for `aircAruvnKk` in Italian: the second request reuses report 1 from the cache (history rows 1 and 3);
-- `carla` asks for the same video in English: a new report (id 5) for the same video;
-- `kCc8FmEb1nY` is asked in `it` by `alice` and in `en` by `bob`: two reports of the same video.
+The script simulates 9 requests, as the web API would handle them:
+- `alice` and `bob` both ask for `aircAruvnKk` in Italian: the first request runs a job and creates report 1; the second takes it from the cache, with no job (history rows 1 and 3);
+- `carla` asks for the same video in English: a new job and a new report (id 5) for the same video;
+- `kCc8FmEb1nY` is asked in `it` by `alice` and in `en` by `bob`: two jobs, two reports of the same video.
+
+Besides the 8 jobs that produced a report, there are two more: one ended in `youtube_blocked`, one still `queued`.
 
 To regenerate it, and to see the first 5 rows of the real database:
 
@@ -287,7 +337,7 @@ uv run python experiments/sample_db.py snapshot                       # first 5 
 uv run python experiments/sample_db.py snapshot --url "$DATABASE_URL" # same, on the real yve
 ```
 
-The MySQL tests reset `yve_test`: run `seed` again after `pytest`. The same 5 rows can be read in SQL with `SELECT * FROM <table> ORDER BY id LIMIT 5;`.
+The MySQL tests reset `yve_test`: run `seed` again after `pytest`. The same 5 rows can be read in SQL with `SELECT * FROM <table> ORDER BY id LIMIT 5;` (`ORDER BY created_at` for `analysis_jobs`).
 
 ### 5.1 First 5 rows of every table
 
@@ -297,9 +347,9 @@ Long values are shortened in the tables: hashes to 24 characters, `segments` to 
 
 | id | email | password_hash | created_at |
 | --- | --- | --- | --- |
-| 1 | alice@example.com | $argon2id$v=19$m=65536,t… | 2026-12-15 19:53:04.975021 |
-| 2 | bob@example.com | $argon2id$v=19$m=65536,t… | 2026-12-15 19:53:04.998769 |
-| 3 | carla@example.com | $argon2id$v=19$m=65536,t… | 2026-12-15 19:53:05.021406 |
+| 1 | alice@example.com | $argon2id$v=19$m=65536,t… | 2026-12-15 20:08:48.059372 |
+| 2 | bob@example.com | $argon2id$v=19$m=65536,t… | 2026-12-15 20:08:48.083466 |
+| 3 | carla@example.com | $argon2id$v=19$m=65536,t… | 2026-12-15 20:08:48.105993 |
 
 #### `sessions` (4 rows)
 
@@ -307,10 +357,10 @@ Long values are shortened in the tables: hashes to 24 characters, `segments` to 
 
 | id | user_id | token_hash | created_at | expires_at |
 | --- | --- | --- | --- | --- |
-| 1 | 1 | 74a4d19c0e3c266a0fd7b263… | 2026-12-15 19:53:05.046428 | 2027-01-14 19:53:05.045147 |
-| 2 | 2 | 585f89b70e025aee795e3d31… | 2026-12-15 19:53:05.070449 | 2027-01-14 19:53:05.069526 |
-| 3 | 1 | 01ffabca17c81c4d5a7ccaf4… | 2026-12-15 19:53:05.094196 | 2027-01-14 19:53:05.093354 |
-| 4 | 3 | 5691792b5779ab7c8e1d3e14… | 2026-12-15 19:53:05.117946 | 2027-01-14 19:53:05.117104 |
+| 1 | 1 | d4d5ecb303978f9fc17df427… | 2026-12-15 20:08:48.131501 | 2027-01-14 20:08:48.129950 |
+| 2 | 2 | cdceff949973deb98b8cbf47… | 2026-12-15 20:08:48.155678 | 2027-01-14 20:08:48.154820 |
+| 3 | 1 | 98bc1583489a89cefb23c67b… | 2026-12-15 20:08:48.179444 | 2027-01-14 20:08:48.178539 |
+| 4 | 3 | dbb10dd9bff4ad5ca16af791… | 2026-12-15 20:08:48.203668 | 2027-01-14 20:08:48.202834 |
 
 #### `videos` (6 rows)
 
@@ -318,21 +368,21 @@ Long values are shortened in the tables: hashes to 24 characters, `segments` to 
 
 | id | youtube_id | title | channel | description | duration_seconds | published_at | thumbnail_url | fetched_at |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | aircAruvnKk | But what is a neural network? \| Deep learning chapter 1 | 3Blue1Brown | NULL | 1120 | NULL | https://i.ytimg.com/vi/aircAruvnKk/hqdefault.jpg | 2026-12-15 19:53:05.173169 |
-| 2 | IHZwWFHWa-w | Gradient descent, how neural networks learn \| DL2 | 3Blue1Brown | NULL | 1233 | NULL | https://i.ytimg.com/vi/IHZwWFHWa-w/hqdefault.jpg | 2026-12-15 19:53:05.186084 |
-| 3 | kCc8FmEb1nY | Let's build GPT: from scratch, in code, spelled out. | Andrej Karpathy | NULL | 6980 | NULL | https://i.ytimg.com/vi/kCc8FmEb1nY/hqdefault.jpg | 2026-12-15 19:53:05.164795 |
-| 4 | u4ZoJKF_VuA | Start with why -- how great leaders inspire action | TEDx Talks | NULL | 1084 | NULL | https://i.ytimg.com/vi/u4ZoJKF_VuA/hqdefault.jpg | 2026-12-15 19:53:05.182050 |
-| 5 | dQw4w9WgXcQ | Rick Astley - Never Gonna Give You Up (Official Video) | Rick Astley | NULL | 213 | NULL | https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg | 2026-12-15 19:53:05.169177 |
+| 1 | aircAruvnKk | But what is a neural network? \| Deep learning chapter 1 | 3Blue1Brown | NULL | 1120 | NULL | https://i.ytimg.com/vi/aircAruvnKk/hqdefault.jpg | 2026-12-15 20:08:48.276298 |
+| 2 | IHZwWFHWa-w | Gradient descent, how neural networks learn \| DL2 | 3Blue1Brown | NULL | 1233 | NULL | https://i.ytimg.com/vi/IHZwWFHWa-w/hqdefault.jpg | 2026-12-15 20:08:48.301401 |
+| 3 | kCc8FmEb1nY | Let's build GPT: from scratch, in code, spelled out. | Andrej Karpathy | NULL | 6980 | NULL | https://i.ytimg.com/vi/kCc8FmEb1nY/hqdefault.jpg | 2026-12-15 20:08:48.258027 |
+| 4 | u4ZoJKF_VuA | Start with why -- how great leaders inspire action | TEDx Talks | NULL | 1084 | NULL | https://i.ytimg.com/vi/u4ZoJKF_VuA/hqdefault.jpg | 2026-12-15 20:08:48.292787 |
+| 5 | dQw4w9WgXcQ | Rick Astley - Never Gonna Give You Up (Official Video) | Rick Astley | NULL | 213 | NULL | https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg | 2026-12-15 20:08:48.267022 |
 
 #### `transcripts` (6 rows)
 
 | id | video_id | language_code | is_generated | segments | fetched_at |
 | --- | --- | --- | --- | --- | --- |
-| 1 | 1 | en | 0 | `[{"text": "Synthetic transcript text at second 0.", "start": 0.0, "duration": 5.0}, …]` (224 segments) | 2026-12-15 19:53:05.124624 |
-| 2 | 2 | en | 0 | `[{"text": "Synthetic transcript text at second 0.", "start": 0.0, "duration": 5.0}, …]` (247 segments) | 2026-12-15 19:53:05.128463 |
-| 3 | 3 | en | 1 | `[{"text": "Synthetic transcript text at second 0.", "start": 0.0, "duration": 5.0}, …]` (1396 segments) | 2026-12-15 19:53:05.133124 |
-| 4 | 4 | en | 0 | `[{"text": "Synthetic transcript text at second 0.", "start": 0.0, "duration": 5.0}, …]` (217 segments) | 2026-12-15 19:53:05.143807 |
-| 5 | 5 | en | 0 | `[{"text": "Synthetic transcript text at second 0.", "start": 0.0, "duration": 5.0}, …]` (43 segments) | 2026-12-15 19:53:05.147709 |
+| 1 | 1 | en | 0 | `[{"text": "Synthetic transcript text at second 0.", "start": 0.0, "duration": 5.0}, …]` (224 segments) | 2026-12-15 20:08:48.207910 |
+| 2 | 2 | en | 0 | `[{"text": "Synthetic transcript text at second 0.", "start": 0.0, "duration": 5.0}, …]` (247 segments) | 2026-12-15 20:08:48.211315 |
+| 3 | 3 | en | 1 | `[{"text": "Synthetic transcript text at second 0.", "start": 0.0, "duration": 5.0}, …]` (1396 segments) | 2026-12-15 20:08:48.215858 |
+| 4 | 4 | en | 0 | `[{"text": "Synthetic transcript text at second 0.", "start": 0.0, "duration": 5.0}, …]` (217 segments) | 2026-12-15 20:08:48.225599 |
+| 5 | 5 | en | 0 | `[{"text": "Synthetic transcript text at second 0.", "start": 0.0, "duration": 5.0}, …]` (43 segments) | 2026-12-15 20:08:48.229647 |
 
 #### `reports` (8 rows)
 
@@ -340,11 +390,11 @@ Rows 2 and 3 are the same video in two languages; rows 1 and 5 too.
 
 | id | video_id | language | prompt_version | model | report | input_tokens | output_tokens | cost_usd | created_at |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 1 | it | v2 | gpt-5.4-mini | `{video, summary, meta}`: 3 sections, 5 key points, 1067 bytes | 3960 | 850 | 0.006795 | 2026-12-15 19:53:05.153656 |
-| 2 | 3 | it | v2 | gpt-5.4-mini | `{video, summary, meta}`: 12 sections, 5 key points, 1820 bytes | 21540 | 2200 | 0.026055 | 2026-12-15 19:53:05.159210 |
-| 3 | 3 | en | v2 | gpt-5.4-mini | `{video, summary, meta}`: 12 sections, 5 key points, 1736 bytes | 21540 | 2200 | 0.026055 | 2026-12-15 19:53:05.165673 |
-| 4 | 5 | it | v2 | gpt-5.4-mini | `{video, summary, meta}`: 1 sections, 5 key points, 901 bytes | 1239 | 550 | 0.003404 | 2026-12-15 19:53:05.169949 |
-| 5 | 1 | en | v2 | gpt-5.4-mini | `{video, summary, meta}`: 3 sections, 5 key points, 1037 bytes | 3960 | 850 | 0.006795 | 2026-12-15 19:53:05.173959 |
+| 1 | 1 | it | v2 | gpt-5.4-mini | `{video, summary, meta}`: 3 sections, 5 key points, 1067 bytes | 3960 | 850 | 0.006795 | 2026-12-15 20:08:48.238991 |
+| 2 | 3 | it | v2 | gpt-5.4-mini | `{video, summary, meta}`: 12 sections, 5 key points, 1820 bytes | 21540 | 2200 | 0.026055 | 2026-12-15 20:08:48.248060 |
+| 3 | 3 | en | v2 | gpt-5.4-mini | `{video, summary, meta}`: 12 sections, 5 key points, 1736 bytes | 21540 | 2200 | 0.026055 | 2026-12-15 20:08:48.258812 |
+| 4 | 5 | it | v2 | gpt-5.4-mini | `{video, summary, meta}`: 1 sections, 5 key points, 901 bytes | 1239 | 550 | 0.003404 | 2026-12-15 20:08:48.267835 |
+| 5 | 1 | en | v2 | gpt-5.4-mini | `{video, summary, meta}`: 3 sections, 5 key points, 1037 bytes | 3960 | 850 | 0.006795 | 2026-12-15 20:08:48.277147 |
 
 #### `user_reports` (9 rows)
 
@@ -352,17 +402,29 @@ Report 1 is in the history of users 1 and 2 (rows 1 and 3): one report, generate
 
 | id | user_id | report_id | requested_at | is_favorite |
 | --- | --- | --- | --- | --- |
-| 1 | 1 | 1 | 2026-12-15 19:53:05.156377 | 0 |
-| 2 | 1 | 2 | 2026-12-15 19:53:05.161112 | 0 |
-| 3 | 2 | 1 | 2026-12-15 19:53:05.163109 | 0 |
-| 4 | 2 | 3 | 2026-12-15 19:53:05.167464 | 0 |
-| 5 | 1 | 4 | 2026-12-15 19:53:05.171537 | 0 |
+| 1 | 1 | 1 | 2026-12-15 20:08:48.242799 | 0 |
+| 2 | 1 | 2 | 2026-12-15 20:08:48.251616 | 0 |
+| 3 | 2 | 1 | 2026-12-15 20:08:48.253609 | 0 |
+| 4 | 2 | 3 | 2026-12-15 20:08:48.262367 | 0 |
+| 5 | 1 | 4 | 2026-12-15 20:08:48.271555 | 0 |
+
+#### `analysis_jobs` (10 rows)
+
+Sorted by `created_at` (the key is a UUID). Each job that ran points to its report; `bob`'s request for report 1 came from the cache, so it has no job.
+
+| id | user_id | youtube_id | language | status | error_code | report_id | created_at | updated_at |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 828ba79e-0f48-4091-8625-97b41f519cd8 | 1 | aircAruvnKk | it | done | NULL | 1 | 2026-12-15 20:08:48.233963 | 2026-12-15 20:08:48.240105 |
+| 99d214e4-8c76-43f4-bda9-4a0f5153ac85 | 1 | kCc8FmEb1nY | it | done | NULL | 2 | 2026-12-15 20:08:48.244105 | 2026-12-15 20:08:48.249703 |
+| d5cd2820-dda3-4e7e-8b69-bf5912060720 | 2 | kCc8FmEb1nY | en | done | NULL | 3 | 2026-12-15 20:08:48.254864 | 2026-12-15 20:08:48.260178 |
+| 31e9c021-a211-4613-8c07-9d7ecbf6f324 | 1 | dQw4w9WgXcQ | it | done | NULL | 4 | 2026-12-15 20:08:48.263859 | 2026-12-15 20:08:48.269114 |
+| b436b15b-d70e-420f-9949-aada86d95d92 | 3 | aircAruvnKk | en | done | NULL | 5 | 2026-12-15 20:08:48.273025 | 2026-12-15 20:08:48.278228 |
 
 #### `alembic_version` (1 row)
 
 | version_num |
 | --- |
-| 386a8b08dd4e |
+| 9eebcf9085e6 |
 
 ### 5.2 A full `report` value
 
@@ -373,7 +435,7 @@ Report 1 is in the history of users 1 and 2 (rows 1 and 3): one report, generate
   "meta": {
     "model": "gpt-5.4-mini",
     "cost_usd": 0.003404,
-    "created_at": "2026-12-15T19:53:05+00:00",
+    "created_at": "2026-12-15T20:08:48+00:00",
     "low_speech": false,
     "input_tokens": 1239,
     "output_tokens": 550,
@@ -410,5 +472,4 @@ Report 1 is in the history of users 1 and 2 (rows 1 and 3): one report, generate
 
 ## 6. Planned changes
 
-- **Phase 6**: table `analysis_jobs` (web analyses in the background, with deduplication of the same video requested twice), in a new Alembic migration. Draft in [architecture.md, section 3](architecture.md#3-data-schema-final-phase-5).
 - **YouTube Data API** (open point): it would fill `videos.description` and `videos.published_at`, and give the duration before the transcript is downloaded.

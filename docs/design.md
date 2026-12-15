@@ -273,7 +273,7 @@ The other edge cases of [Phase 1](phases/01-analysis.md#6-edge-cases-14) are not
 | Only auto-generated subtitles | Accepted; `BuildReport` sets `transcript_auto_generated: true` and the report shows a notice. |
 | Little speech (fewer than 150 words) | `SummarizeWhole` asks only for the overview; the report shows a notice. |
 | Words in another language in the summary | `has_foreign_script` fails validation in `exec`: the node retries; after the last attempt it ends in `summary_failed`. |
-| Same video requested twice at the same time | Outside the flow: before creating a job, the web service looks for a `queued` or `running` job with the same `(youtube_id, language)` and returns that one ([architecture.md, section 2.2](architecture.md#22-web-analysis-phase-6)). |
+| Same video requested twice at the same time | Outside the flow: before creating a job, the web service looks for a `queued` or `running` job with the same `(youtube_id, language)` and returns that one ([architecture.md, section 2.2](architecture.md#22-web-analysis-phase-6)). Implemented differently in Phase 6, see [section 10](#10-differences-between-design-and-implementation-phase-6). |
 
 ### 6.3 Tests without network
 
@@ -312,3 +312,16 @@ Every external utility (`call_llm_structured`, `get_video_metadata`, `fetch_tran
 | `analysis_jobs` | in the Phase 2 schema | postponed to a Phase 6 migration | Only the API uses it |
 | Database check | not planned | `analyze` checks the connection before running the flow | `CheckCache` falls back to "process anyway": with the database down, the LLM call would be paid and the report lost |
 | Persistence choice | MySQL | MySQL if `DATABASE_URL` is set, otherwise the Phase 3 files (`app/services/backend.py`) | `analyze` keeps working without Docker |
+
+## 10. Differences between design and implementation (Phase 6)
+
+| Point | Design | Implementation | Reason |
+| --- | --- | --- | --- |
+| Endpoint paths | `POST /analyses`, `GET /analyses/{id}`, `GET /history` | under `/api/`: `/api/analyses`, `/api/history`, `/api/auth/...` | Phase 7 adds HTML pages such as `/history`: a prefix keeps the JSON API and the pages apart |
+| Same video requested at the same time | the second request gets the job already running | the same user gets their active job back; another user gets their own job, which waits (lock per video and language) and then takes the report from the cache | A job belongs to one user (its status and report are private) and must add the report to that user's history. The video is still processed once |
+| Worker | `BackgroundTasks` | `BackgroundTasks` with a sync function, so it runs in a worker thread; `analyze` (with its own event loop), not `analyze_async` | The flow's sync nodes and the database calls block: inside the server's event loop they would freeze every other request during the analysis |
+| Concurrency | not planned | `MAX_CONCURRENT_JOBS` (default 2) | Limits parallel LLM spending and the requests to YouTube (RNF-11) |
+| Interrupted jobs | not planned | at startup, `queued`/`running` jobs become `error` / `job_interrupted` | After a restart nobody would finish them, and the browser would poll forever |
+| CSRF | "CSRF protection" | double-submit cookie: `csrftoken` cookie + `X-CSRF-Token` header on every POST and DELETE | No server-side state and works with HTMX (Phase 7). The session cookie is also `HttpOnly` and `SameSite=Lax` |
+| New error codes | 10 codes | plus `daily_limit` (HTTP 429), `job_interrupted`, `internal_error` | Same message mechanism in `it` and `en` |
+| `analysis_jobs.report_id` | FK | FK `ON DELETE SET NULL` | Deleting a report must not delete the record of the job that produced it |

@@ -86,15 +86,21 @@ app/
 │   ├── stores.py          # interfaces + file and in-memory stores (Phase 3)
 │   ├── database.py        # engine and sessions from DATABASE_URL (Phase 5)
 │   ├── models.py          # SQLAlchemy (Phase 5)
-│   ├── repositories.py    # SQL stores, history, users and sessions (Phase 5)
-│   └── migrations/        # Alembic (Phase 5)
+│   ├── repositories.py    # SQL stores, history, users, sessions (Phase 5), jobs (Phase 6)
+│   └── migrations/        # Alembic: initial schema (Phase 5), analysis_jobs (Phase 6)
 ├── services/
 │   ├── analysis.py
 │   ├── accounts.py        # register, login, logout (Phase 5)
-│   └── backend.py         # MySQL if DATABASE_URL is set, otherwise files (Phase 5)
+│   ├── backend.py         # MySQL if DATABASE_URL is set, otherwise files (Phase 5)
+│   └── jobs.py            # web analyses: cache, deduplication, daily limit, worker (Phase 6)
 ├── cli/
 │   └── main.py            # analyze, register, login, logout, whoami, history, show, forget
-└── web/                   # (Phases 6-7)
+└── web/                   # FastAPI (Phase 6); pages and templates in Phase 7
+    ├── main.py            # create_app(): lifespan, CSRF cookie middleware, routers
+    ├── deps.py            # session cookie, current user, CSRF check
+    ├── errors.py          # {"error": {"code", "message"}} for every error
+    ├── schemas.py         # request and response models (OpenAPI)
+    └── routes/            # auth, analyses, history, system
 ```
 
 ## 2. Main sequences
@@ -145,35 +151,43 @@ sequenceDiagram
     participant S as analysis.analyze
     participant D as MySQL
 
-    U->>A: POST /analyses {url, language}
+    U->>A: POST /api/analyses {url, language} + X-CSRF-Token
+    A->>A: check the link (no network)
     A->>D: report cached?
     alt cached
         A->>D: history entry
-        A-->>U: 200, report_id
-    else job already running for the same video and language
-        A-->>U: 202, existing job_id
+        A-->>U: 200, report
+    else the user already has an active job for this video and language
+        A-->>U: 202, the same job_id
     else new
-        A->>D: create job (queued), check the daily limit (RNF-7)
+        A->>D: count the user's jobs in 24 h (RNF-7), create job (queued)
         A-->>U: 202, job_id
-        A->>J: start the job
+        A->>J: start the job (after the response)
+        J->>J: wait for a free slot and for other jobs on the same video
+        J->>D: running
         J->>S: analyze(...)
         S-->>J: report or error
-        J->>D: job done (report_id) or error (code)
-        loop HTMX polling every 2 seconds
-            U->>A: GET /analyses/{job_id}
+        J->>D: done (report_id) or error (code)
+        loop polling every 2 seconds
+            U->>A: GET /api/analyses/{job_id}
             A-->>U: status, then the report
         end
     end
 ```
 
-For the MVP the worker is a FastAPI `BackgroundTasks` in the same process. If needed, in Phase 9 it will move to a real queue (for example `arq` with Redis), without changing the services.
+As implemented in Phase 6 ([app/services/jobs.py](../app/services/jobs.py)):
+- the worker is a FastAPI `BackgroundTasks` in the same process. The job runs in a worker thread, because the flow is blocking (sync nodes, sync database), and an `asyncio` task would freeze the server during the analysis;
+- at most `MAX_CONCURRENT_JOBS` analyses run together (a semaphore);
+- jobs on the same video and language run one at a time (a lock per key). Two users asking for the same new video get one job each, but the second finds the report of the first in the cache: the video is processed once;
+- at startup, jobs left `queued` or `running` by a stopped server are marked `error` (`job_interrupted`);
+- the locks are in-process, so the server must run as one process. In Phase 9, if needed, the jobs can move to a real queue (for example `arq` with Redis) without changing the services.
 
 ## 3. Data schema (final, Phase 5)
 
 Drafted in Phase 2.6, made final in Phase 5 with the SQLAlchemy models ([app/db/models.py](../app/db/models.py)) and the first Alembic migration. Compared with the roadmap (item 5.2) there are three extra tables:
 - `transcripts`, for RNF-11: the transcript is downloaded once and reused for other languages and prompt versions;
 - `sessions`, added in Phase 5: login sessions for the CLI now and for the web cookies in Phase 6;
-- `analysis_jobs`, for Phase 6: it will come with its own migration.
+- `analysis_jobs`, added in Phase 6 with its own migration (`9eebcf9085e6`): web analyses in the background.
 
 All datetimes are UTC, stored as `DATETIME(6)` on MySQL (microseconds, so history entries have a stable order).
 
@@ -241,7 +255,7 @@ erDiagram
         boolean is_favorite
     }
     analysis_jobs {
-        char id PK "UUID"
+        char id PK "UUID4"
         bigint user_id FK
         char youtube_id
         char language
@@ -261,6 +275,6 @@ erDiagram
 | `transcripts` | `UNIQUE(video_id, language_code, is_generated)` | `segments` as JSON: the transcript is only needed whole, it is not queried row by row. The video row is created with the transcript (it comes before the report) and filled in when the report is saved. |
 | `reports` | `UNIQUE(video_id, language, prompt_version)` | This is the cache key (RF-12). The report is a JSON document; tokens and cost are also stored in columns for statistics and limits. |
 | `user_reports` | `UNIQUE(user_id, report_id)`, index `(user_id, requested_at)` | One entry per user-report pair: a new request updates `requested_at`. Deleting from the history (RF-13) deletes the entry, not the report. Search by title goes through `reports` and `videos`. |
-| `analysis_jobs` (Phase 6) | indexes `(user_id, created_at)` and `(youtube_id, language, status)` | The daily limit (RNF-7) counts the user's new jobs in the last 24 hours; reports taken from the cache do not create jobs. The second index finds a job already running for the same video, so two simultaneous requests do not process it twice. |
+| `analysis_jobs` (Phase 6) | indexes `(user_id, created_at)` and `(youtube_id, language, status)`; `report_id` `ON DELETE SET NULL` | The daily limit (RNF-7) counts the user's new jobs in the last 24 hours; reports taken from the cache do not create jobs. The second index finds a job already running for the same video, so two simultaneous requests do not process it twice. |
 
 **Why JSON in the database and not a table per section.** The report is always read and written whole, and its format will change with the prompt versions. MySQL 8 has a native, validated `JSON` type. The columns that are actually queried (language, version, tokens, cost, dates) stay regular columns.

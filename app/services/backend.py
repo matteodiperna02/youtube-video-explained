@@ -13,6 +13,7 @@ from app.config import Settings
 from app.db.database import make_engine, make_session_factory
 from app.db.repositories import (
     HistoryRepository,
+    JobRepository,
     SqlHistoryStore,
     SqlReportStore,
     SqlTranscriptStore,
@@ -34,6 +35,7 @@ class Backend:
     history_store: HistoryStore | None = None  # used by the flow
     history: HistoryRepository | None = None  # used by the `history` and `show` commands
     users: UserRepository | None = None
+    jobs: JobRepository | None = None  # web analyses in the background (Phase 6)
     factory: sessionmaker[Session] | None = None  # None with the file stores
 
     @property
@@ -53,6 +55,7 @@ def sql_backend(factory: sessionmaker[Session]) -> Backend:
         history_store=SqlHistoryStore(factory),
         history=HistoryRepository(factory),
         users=UserRepository(factory),
+        jobs=JobRepository(factory),
         factory=factory,
     )
 

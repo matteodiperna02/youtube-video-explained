@@ -46,6 +46,21 @@ MESSAGES: dict[str, dict[str, str]] = {
         "it": "Il riassunto non è riuscito, riprova.",
         "en": "The summary failed, please try again.",
     },
+    # Phase 6: web API jobs.
+    "daily_limit": {
+        "it": "Hai raggiunto il limite di {limit} nuove analisi in 24 ore: riprova più tardi. "
+        "I video già analizzati restano disponibili.",
+        "en": "You reached the limit of {limit} new analyses in 24 hours: try again later. "
+        "Videos already analyzed are still available.",
+    },
+    "job_interrupted": {
+        "it": "L'analisi è stata interrotta da un riavvio del server: riprova.",
+        "en": "The analysis was interrupted by a server restart: please try again.",
+    },
+    "internal_error": {
+        "it": "Errore imprevisto durante l'analisi, riprova.",
+        "en": "Unexpected error during the analysis, please try again.",
+    },
 }
 
 

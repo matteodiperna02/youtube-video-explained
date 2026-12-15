@@ -4,6 +4,7 @@
   flow nodes, same interface as the file stores (app/db/stores.py).
 - `UserRepository`: users and login sessions, used by app/services/accounts.py.
 - `HistoryRepository`: what the user reads and changes in the history (RF-11, RF-13).
+- `JobRepository`: background analyses started from the web API (Phase 6).
 
 Every public method opens its own transaction: callers never handle sessions.
 """
@@ -12,14 +13,23 @@ from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session as DbSession
 from sqlalchemy.orm import sessionmaker
 
 from app.core.schemas import Segment, Transcript, VideoInfo
 from app.db.database import transaction
-from app.db.models import ReportRow, Session, TranscriptRow, User, UserReport, Video, utcnow
+from app.db.models import (
+    AnalysisJob,
+    ReportRow,
+    Session,
+    TranscriptRow,
+    User,
+    UserReport,
+    Video,
+    utcnow,
+)
 from app.db.stores import StoredReport
 
 
@@ -279,3 +289,79 @@ class UserRepository:
     def delete_session(self, token_hash: str) -> None:
         with transaction(self.factory) as db:
             db.execute(delete(Session).where(Session.token_hash == token_hash))
+
+
+# --- Analysis jobs (Phase 6) ----------------------------------------------------
+
+ACTIVE_STATUSES = ("queued", "running")
+
+
+class JobRepository:
+    def __init__(self, factory: sessionmaker[DbSession]):
+        self.factory = factory
+
+    def create(self, user_id: int, youtube_id: str, language: str) -> AnalysisJob:
+        with transaction(self.factory) as db:
+            job = AnalysisJob(user_id=user_id, youtube_id=youtube_id, language=language)
+            db.add(job)
+            db.flush()
+            return job
+
+    def get(self, job_id: str, user_id: int | None = None) -> AnalysisJob | None:
+        """With `user_id`, only that user's job: a job id from someone else is not found."""
+        query = select(AnalysisJob).where(AnalysisJob.id == job_id)
+        if user_id is not None:
+            query = query.where(AnalysisJob.user_id == user_id)
+        with self.factory() as db:
+            return db.scalar(query)
+
+    def find_active(self, user_id: int, youtube_id: str, language: str) -> AnalysisJob | None:
+        """The user's queued or running job for the same video and language, if any."""
+        with self.factory() as db:
+            return db.scalar(
+                select(AnalysisJob)
+                .where(
+                    AnalysisJob.youtube_id == youtube_id,
+                    AnalysisJob.language == language,
+                    AnalysisJob.status.in_(ACTIVE_STATUSES),
+                    AnalysisJob.user_id == user_id,
+                )
+                .order_by(AnalysisJob.created_at.desc())
+                .limit(1)
+            )
+
+    def count_since(self, user_id: int, since: datetime) -> int:
+        """Jobs the user created after `since` (daily limit, RNF-7)."""
+        with self.factory() as db:
+            return db.scalar(
+                select(func.count())
+                .select_from(AnalysisJob)
+                .where(AnalysisJob.user_id == user_id, AnalysisJob.created_at >= since)
+            )
+
+    def set_running(self, job_id: str) -> None:
+        self._update(job_id, status="running")
+
+    def set_done(self, job_id: str, report_id: int) -> None:
+        self._update(job_id, status="done", report_id=report_id, error_code=None)
+
+    def set_error(self, job_id: str, error_code: str) -> None:
+        self._update(job_id, status="error", error_code=error_code)
+
+    def fail_unfinished(self, error_code: str) -> int:
+        """At startup: jobs left queued or running by a stopped server will never end."""
+        with transaction(self.factory) as db:
+            result = db.execute(
+                update(AnalysisJob)
+                .where(AnalysisJob.status.in_(ACTIVE_STATUSES))
+                .values(status="error", error_code=error_code, updated_at=utcnow())
+            )
+            return result.rowcount
+
+    def _update(self, job_id: str, **values) -> None:
+        with transaction(self.factory) as db:
+            db.execute(
+                update(AnalysisJob)
+                .where(AnalysisJob.id == job_id)
+                .values(**values, updated_at=utcnow())
+            )
