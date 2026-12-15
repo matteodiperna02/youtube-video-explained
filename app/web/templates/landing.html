@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Understand a YouTube video in a minute{% endblock %}
+{% block content %}
+<section class="hero">
+  <h1>Understand a YouTube video in a minute</h1>
+  <p class="lead">
+    Paste a link and get a clear report: an overview, the key points, sections with
+    clickable timestamps and the conclusions, in Italian or English.
+  </p>
+  <p class="cta">
+    <a href="/register" role="button">Create a free account</a>
+    <a href="/login" role="button" class="secondary outline">Log in</a>
+  </p>
+</section>
+
+<section class="grid steps" aria-label="How it works">
+  <article>
+    <h2><span class="step" aria-hidden="true">1</span> Paste a link</h2>
+    <p>Any YouTube video with subtitles, up to 3 hours long.</p>
+  </article>
+  <article>
+    <h2><span class="step" aria-hidden="true">2</span> Wait a few seconds</h2>
+    <p>The app reads the transcript and writes the summary, usually in less than a minute.</p>
+  </article>
+  <article>
+    <h2><span class="step" aria-hidden="true">3</span> Read and keep it</h2>
+    <p>Jump to any part of the video from the summary. Every report stays in your history.</p>
+  </article>
+</section>
+{% endblock %}

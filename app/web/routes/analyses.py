@@ -86,11 +86,6 @@ def get_analysis(
     job, report = found
     error = None
     if job.status == "error" and job.error_code:
-        try:
-            message = AnalysisError(
-                job.error_code, max_hours=ctx.settings.max_video_seconds // 3600
-            ).message(job.language)
-        except ValueError:  # a code from a newer version of the app
-            message = job.error_code
+        message = ctx.jobs.error_message(job.error_code, job.language)
         error = ErrorDetail(code=job.error_code, message=message)
     return AnalysisOut.from_job(job, report=report, error=error)

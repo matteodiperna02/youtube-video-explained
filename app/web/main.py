@@ -1,6 +1,8 @@
-"""FastAPI application (Phase 6): the JSON API over the same services as the CLI.
+"""FastAPI application: the JSON API (Phase 6) and the web pages (Phase 7), over the
+same services as the CLI.
 
-    uv run uvicorn app.web.main:create_app --factory --reload   # http://127.0.0.1:8000/docs
+    uv run uvicorn app.web.main:create_app --factory --reload
+    # pages: http://127.0.0.1:8000/   API docs: http://127.0.0.1:8000/docs
 
 Needs MySQL (DATABASE_URL): accounts, history and jobs live there. Run it as a
 single process: background jobs and their locks are in-process (app/services/jobs.py).
@@ -10,7 +12,7 @@ import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
-from fastapi.responses import RedirectResponse
+from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 
 from app.config import Settings
@@ -19,7 +21,8 @@ from app.services.backend import Backend, open_backend
 from app.services.jobs import JobService
 from app.web.deps import CSRF_COOKIE, WebContext, new_csrf_token, set_csrf_cookie
 from app.web.errors import install_error_handlers
-from app.web.routes import analyses, auth, history, system
+from app.web.routes import analyses, auth, history, pages, system
+from app.web.templating import STATIC_DIR
 
 logger = logging.getLogger(__name__)
 
@@ -70,7 +73,7 @@ def create_app(settings: Settings | None = None, backend: Backend | None = None)
 
     app = FastAPI(
         title="YouTube video explained",
-        version="0.6.0",
+        version="0.7.0",
         description=DESCRIPTION,
         openapi_tags=TAGS,
         lifespan=lifespan,
@@ -88,11 +91,7 @@ def create_app(settings: Settings | None = None, backend: Backend | None = None)
             set_csrf_cookie(response, request.state.csrf_token, settings)
         return response
 
-    for module in (auth, analyses, history, system):
+    for module in (auth, analyses, history, system, pages):
         app.include_router(module.router)
-
-    @app.get("/", include_in_schema=False)
-    def root() -> RedirectResponse:
-        return RedirectResponse("/docs")  # the web pages come in Phase 7
-
+    app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
     return app

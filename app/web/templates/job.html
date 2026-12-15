@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Analyzing a video{% endblock %}
+{% block head %}
+{% if job.status in ("queued", "running") %}
+{# Without JavaScript the page reloads itself; with HTMX only the status box is updated. #}
+<noscript><meta http-equiv="refresh" content="3"></noscript>
+{% endif %}
+{% endblock %}
+{% block content %}
+<h1>{% if job.status == "error" %}Analysis failed{% else %}Analyzing your video{% endif %}</h1>
+<article class="job">
+  <div class="job-video">
+    <img src="https://i.ytimg.com/vi/{{ job.youtube_id }}/hqdefault.jpg" alt="" width="160" height="90">
+    <p>
+      <a href="https://www.youtube.com/watch?v={{ job.youtube_id }}">youtube.com/watch?v={{ job.youtube_id }}</a><br>
+      <small>Summary in {{ language_name }}</small>
+    </p>
+  </div>
+  <div aria-live="polite">
+    {% include "_job_status.html" %}
+  </div>
+</article>
+{% endblock %}

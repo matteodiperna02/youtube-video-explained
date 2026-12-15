@@ -592,3 +592,77 @@
 - When YouTube unblocks the IP: from `/docs`, register, `POST /api/analyses` with a real video, poll until `done`, `history`, report as HTML, the same request again from the cache (exit criterion with a real video), together with the checks of Phases 3-5.
 - Review "What I learned" in `docs/phases/06-web-api.md`.
 - Commit and tag `v0.6`.
+
+## Phase 7 - Web frontend and UX (implemented, browser and real-video check pending)
+
+**Premises**
+
+- No calls to YouTube or OpenAI: tests with fake YouTube and LLM, manual check on the cached sample data of `yve_test`.
+- Chrome is not installed and Playwright would download about 150 MB of Chromium, so the pages were checked through their HTML (tests and `curl`). The visual check is left to the author.
+
+**Dependencies and static files**
+
+- Added `python-multipart` (HTML forms in FastAPI).
+- Vendored Pico.css 2.1.1 (MIT) and HTMX 2.0.11 (0BSD) in `app/web/static/vendor/`, downloaded from jsDelivr; versions, sources and SHA-256 in `app/web/static/vendor/README.md`.
+- `app/web/static/app.css`: small additions to Pico (skip link, lists with thumbnails, player 16:9, notices, actions), Pico variables only, so both themes keep their contrast.
+- `app/web/static/app.js`, progressive enhancement only:
+  - CSRF header on HTMX requests;
+  - confirmation for removal, busy buttons that cannot be clicked twice;
+  - dates in the visitor's time zone;
+  - thumbnail → YouTube player on click; timestamps start the player at that second;
+  - copy the summary as Markdown (button shown only with the clipboard API).
+
+**Pages** (`app/web/routes/pages.py`, `app/web/templating.py`, `app/web/templates/`)
+
+- `GET /`: landing for visitors, home for logged-in users (URL field, language, analyses left today, recent videos, welcome message after sign-up).
+- `POST /analyze`: cached video → report at once; new video → job page; wrong link or daily limit → back to the form with the message, the text kept and the field marked.
+- `GET /jobs/{id}`: progress page. `GET /jobs/{id}/status?seen=` is the fragment polled by HTMX every 2 s: `204` while unchanged, a new fragment when the status changes, `HX-Redirect` when done. Without JavaScript the page reloads every 3 s. Errors show the message in the language of the analysis and "Try again".
+- `GET /reports/{id}`: the report with the thumbnail facade, notices, description in `<details>`, timestamps, actions (copy, download `.md` and JSON, summary in the other language, remove from history). `GET /reports/{id}/download`, `POST /reports/{id}/forget`.
+- `GET /history`: list with thumbnails, search by title (normal GET, live with HTMX: only the list is returned when `HX-Target` is `results`), empty states.
+- `GET/POST /login`, `GET/POST /register` (automatic login, welcome), `POST /logout`. `next` after login only to paths of this site.
+- CSRF: hidden `csrf_token` field checked against the same cookie as the API.
+- `app/web/errors.py`: HTML error pages (404, 403, 503) outside `/api`; the API keeps its JSON errors.
+- `app/web/main.py`: pages router, `/static`, version 0.7.0; `/` is no longer a redirect to `/docs`.
+- `app/services/jobs.py`: new `remaining_today` and `error_message`, now shared by the API and the pages.
+
+**Tests**
+
+- `tests/test_pages.py`, 18 functions (44 runs on SQLite and MySQL):
+  - exit criterion: landing → sign up → analyze → job → report → history, following only links and redirects;
+  - job polling (`204`, `HX-Redirect`, meta refresh fallback), failed job with message and retry;
+  - wrong links on the form, cached video without job, daily limit and counter;
+  - report details (Italian labels, `lang`, notices, actions), downloads, privacy and removal;
+  - history search and live fragment, empty states;
+  - login required with return to the page, no open redirect, form errors, logout, forms without CSRF token;
+  - HTML 404 versus JSON 404 under `/api`, static files, a label for every visible field and landmarks on every page.
+- `tests/test_api.py`: `/` now returns the landing page.
+- Fixed two mistakes in my tests: the expected timestamp (the flow snaps 125 s to the 120 s marker), and a `sed` with `#` as delimiter that cut a comment.
+- Total: 232 green tests in about 10 s, thread warnings as errors; `ruff check` and `ruff format` clean.
+
+**Check on the real server**
+
+- `uvicorn` on `yve_test` with the sample data, checked with `curl`:
+  - landing;
+  - sign-up of a new user → welcome and "20 of 20 new analyses left";
+  - analysis of a cached video → report at once; report with 3 sections and Italian labels;
+  - history and live search fragment; Markdown download with the file name;
+  - Vimeo link → 422 with the message; POST without CSRF token → 403; unknown page → HTML 404; static files;
+  - logout → the history redirects to login;
+  - a job left by the previous server → "Analysis failed" with the Italian message and "Try again".
+- The first run failed on some lines because zsh expanded unquoted URLs with `?`; repeated with quotes.
+- Server stopped; `yve_test` filled again with the sample data.
+
+**Documentation**
+
+- New `docs/phases/07-web-frontend.md`: checklist, ASCII wireframes of 6 pages (7.1), 12 decisions, problems, draft of "What I learned", how to try it, checks done, what is left.
+- `docs/design.md`: new section 11 "Differences between design and implementation (Phase 7)".
+- `docs/architecture.md`: folder structure of `app/web` (templates, static, pages).
+- `docs/phases/complete-roadmap.md`: 7.1-7.6 checked, status note. `README.md`: Phase 7 status and link, quick start, layout.
+- Link check over all 16 Markdown files: no errors.
+
+**Left to the author**
+
+- Visual check in the browser: desktop and phone width, light and dark theme, keyboard only, VoiceOver if possible.
+- When YouTube unblocks the IP: the exit criterion with a real video, as a new user, together with the checks of Phases 3-6.
+- Review "What I learned" in `docs/phases/07-web-frontend.md`.
+- Commit and tag `v0.7`.

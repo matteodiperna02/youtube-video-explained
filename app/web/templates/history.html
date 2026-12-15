@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}History{% endblock %}
+{% block content %}
+<h1>Your videos</h1>
+{% if removed %}<p class="notice" role="status">Removed from your history.</p>{% endif %}
+
+<form role="search" method="get" action="/history"
+      hx-get="/history" hx-target="#results" hx-push-url="true"
+      hx-trigger="input changed delay:300ms from:#q, search from:#q, submit">
+  <input id="q" type="search" name="q" value="{{ q }}" placeholder="Search by title" aria-label="Search by title" autocomplete="off">
+  <button type="submit">Search</button>
+</form>
+
+<div id="results" aria-live="polite">
+  {% include "_history_results.html" %}
+</div>
+{% endblock %}

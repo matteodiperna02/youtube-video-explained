@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}Analyze a video{% endblock %}
+{% block content %}
+{% if welcome %}
+<p class="notice" role="status">Your account is ready. Paste the link of a YouTube video below to get your first report.</p>
+{% endif %}
+
+<hgroup>
+  <h1>Analyze a video</h1>
+  <p>Paste a YouTube link: you get an overview, key points, sections with timestamps and conclusions.</p>
+</hgroup>
+
+<form method="post" action="/analyze" class="analyze" data-busy>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <label for="url">YouTube link</label>
+  <input id="url" name="url" type="text" inputmode="url" autocomplete="off" spellcheck="false" required
+         placeholder="https://www.youtube.com/watch?v=…" value="{{ url }}"
+         {% if error %}aria-invalid="true" aria-describedby="url-error"{% else %}aria-describedby="url-help"{% endif %}
+         {% if not recent or error %}autofocus{% endif %}>
+  {% if error %}
+  <small id="url-error" role="alert">{{ error }}</small>
+  {% else %}
+  <small id="url-help">Links from youtube.com, youtu.be, Shorts and live videos that have ended. Up to {{ max_hours }} hours.</small>
+  {% endif %}
+
+  <fieldset class="options">
+    <legend>Summary language</legend>
+    {% for code, name in languages.items() %}
+    <label><input type="radio" name="language" value="{{ code }}" {% if code == language %}checked{% endif %}> {{ name }}</label>
+    {% endfor %}
+  </fieldset>
+
+  <button type="submit">Analyze</button>
+  <p class="hint">
+    {% if remaining > 0 %}
+    {{ remaining }} of {{ limit }} new analyses left in the next 24 hours.
+    {% else %}
+    You used your {{ limit }} new analyses for the last 24 hours.
+    {% endif %}
+    Videos already analyzed by anyone open at once and do not count.
+  </p>
+</form>
+
+<section aria-labelledby="recent-title">
+  <h2 id="recent-title">Recent videos</h2>
+  {% if recent %}
+  {% with entries = recent %}{% include "_video_list.html" %}{% endwith %}
+  <p><a href="/history">All your videos →</a></p>
+  {% else %}
+  <p class="empty">The videos you analyze will appear here.</p>
+  {% endif %}
+</section>
+{% endblock %}

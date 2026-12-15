@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% block title %}{{ r.video.title }}{% endblock %}
+{% block content %}
+<article class="report" lang="{{ r.summary.language }}">
+  <header>
+    <h1>{{ r.video.title }}</h1>
+    <p class="meta">
+      {% if r.video.channel %}{{ r.video.channel }} · {% endif %}
+      {% if r.video.duration_seconds %}{{ r.video.duration_seconds | timestamp }} · {% endif %}
+      <a href="{{ r.video.url }}">{{ t.watch }}</a>
+    </p>
+  </header>
+
+  {# Thumbnail first: YouTube's player (and its cookies) loads only when the user asks for it. #}
+  <div class="player" id="player" data-video="{{ r.video.id }}" data-title="{{ r.video.title }}">
+    <a href="{{ r.video.url }}" class="facade" data-play>
+      <img src="{{ r.video.thumbnail_url }}" alt="" width="480" height="360">
+      <span class="play" aria-hidden="true">▶</span>
+      <span class="visually-hidden" lang="en">Play the video</span>
+    </a>
+  </div>
+
+  {% if r.meta.transcript_auto_generated %}<p class="notice warning">{{ t.auto_subs }}</p>{% endif %}
+  {% if r.meta.low_speech %}<p class="notice warning">{{ t.low_speech }}</p>{% endif %}
+
+  <details>
+    <summary>{{ t.description }}</summary>
+    {% if r.video.description %}<div class="description">{{ r.video.description }}</div>
+    {% else %}<p><em>{{ t.no_description }}</em></p>{% endif %}
+  </details>
+
+  <section>
+    <h2>{{ t.tldr }}</h2>
+    <p class="lead">{{ r.summary.tldr }}</p>
+  </section>
+
+  {% if r.summary.key_points %}
+  <section>
+    <h2>{{ t.key_points }}</h2>
+    <ul>
+      {% for point in r.summary.key_points %}<li>{{ point }}</li>{% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+
+  {% if r.summary.sections %}
+  <section>
+    <h2>{{ t.sections }}</h2>
+    {% for s in r.summary.sections %}
+    <h3>
+      <a href="{{ r.video.url }}&amp;t={{ s.start_seconds }}s" class="ts" data-start="{{ s.start_seconds }}"
+         aria-label="{{ s.start_seconds | timestamp }}: play from here">{{ s.start_seconds | timestamp }}</a>
+      {{ s.title }}
+    </h3>
+    <p>{{ s.content }}</p>
+    {% endfor %}
+  </section>
+  {% endif %}
+
+  <section>
+    <h2>{{ t.conclusions }}</h2>
+    <p>{{ r.summary.conclusions }}</p>
+  </section>
+
+  <footer>
+    <small>{{ t.generated }} {{ r.meta.model }} · prompt {{ r.meta.prompt_version }} · {{ r.meta.created_at[:10] }}</small>
+  </footer>
+</article>
+
+<section class="actions" aria-label="Report actions">
+  <button type="button" class="secondary" data-copy="#report-md" hidden>Copy summary (Markdown)</button>
+  <a href="/reports/{{ report_id }}/download?format=md" role="button" class="secondary outline">Download .md</a>
+  <a href="/reports/{{ report_id }}/download?format=json" role="button" class="secondary outline">Download JSON</a>
+  <form method="post" action="/analyze" data-busy>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="url" value="{{ r.video.url }}">
+    <input type="hidden" name="language" value="{{ other_language }}">
+    <button type="submit" class="outline" lang="{{ other_language }}">{{ other_language_label }}</button>
+  </form>
+  <form method="post" action="/reports/{{ report_id }}/forget" data-confirm="Remove this video from your history? The report stays available if you analyze the video again.">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button type="submit" class="outline contrast">Remove from history</button>
+  </form>
+  <span class="copy-status" data-copy-status role="status"></span>
+</section>
+<textarea id="report-md" hidden readonly aria-hidden="true">{{ markdown }}</textarea>
+{% endblock %}

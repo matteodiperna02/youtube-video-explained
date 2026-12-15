@@ -180,14 +180,16 @@ Status: implemented and tested ([06-web-api.md](06-web-api.md)). The whole flow 
 
 ### Phase 7: Web frontend and UX
 
-- [ ] 7.1 Wireframes of 4 pages: login/sign-up, home with the URL field, report, history.
-- [ ] 7.2 Responsive base layout with Jinja2 and Pico.css.
-- [ ] 7.3 Report page: embedded player or thumbnail, title, expandable description, summary with sections and clickable timestamps.
-- [ ] 7.4 Progress status during processing (polling with HTMX), understandable error messages.
-- [ ] 7.5 History: list with thumbnail, title, date, search by title, opening the saved report.
-- [ ] 7.6 UX polish: empty states, loading, basic accessibility (contrast, labels, keyboard navigation), copy and export of the summary in Markdown.
+- [x] 7.1 Wireframes of 4 pages: login/sign-up, home with the URL field, report, history.
+- [x] 7.2 Responsive base layout with Jinja2 and Pico.css.
+- [x] 7.3 Report page: embedded player or thumbnail, title, expandable description, summary with sections and clickable timestamps.
+- [x] 7.4 Progress status during processing (polling with HTMX), understandable error messages.
+- [x] 7.5 History: list with thumbnail, title, date, search by title, opening the saved report.
+- [x] 7.6 UX polish: empty states, loading, basic accessibility (contrast, labels, keyboard navigation), copy and export of the summary in Markdown.
 
 Exit criterion: a new user signs up, analyzes a video and finds it in the history without instructions.
+
+Status: implemented and tested ([07-web-frontend.md](07-web-frontend.md)). The exit criterion passes in a test that follows only links and redirects (fake YouTube and LLM) and on the real server with `curl` on cached sample data. Left to the author: a visual check in the browser and the same path with a new real video. Extra pages: landing and job progress, besides the four in item 7.1.
 
 ### Phase 8: Tests and quality
 

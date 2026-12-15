@@ -1,0 +1,11 @@
+{% if entries %}
+<p class="hint">{{ entries | length }} video{{ "s" if entries | length != 1 }}{% if q %} matching “{{ q }}”{% endif %}.</p>
+{% include "_video_list.html" %}
+{% elif q %}
+<p class="empty">No videos match “{{ q }}”. <a href="/history">Show all</a></p>
+{% else %}
+<div class="empty">
+  <p>You have not analyzed any video yet.</p>
+  <p><a href="/" role="button">Analyze your first video</a></p>
+</div>
+{% endif %}

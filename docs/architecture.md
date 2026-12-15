@@ -95,12 +95,15 @@ app/
 │   └── jobs.py            # web analyses: cache, deduplication, daily limit, worker (Phase 6)
 ├── cli/
 │   └── main.py            # analyze, register, login, logout, whoami, history, show, forget
-└── web/                   # FastAPI (Phase 6); pages and templates in Phase 7
-    ├── main.py            # create_app(): lifespan, CSRF cookie middleware, routers
+└── web/                   # FastAPI: JSON API (Phase 6) and web pages (Phase 7)
+    ├── main.py            # create_app(): lifespan, CSRF cookie middleware, routers, /static
     ├── deps.py            # session cookie, current user, CSRF check
-    ├── errors.py          # {"error": {"code", "message"}} for every error
+    ├── errors.py          # JSON errors under /api, HTML error pages elsewhere
     ├── schemas.py         # request and response models (OpenAPI)
-    └── routes/            # auth, analyses, history, system
+    ├── templating.py      # Jinja2 environment and filters for the pages
+    ├── routes/            # API: auth, analyses, history, system; pages.py: the HTML pages
+    ├── templates/         # base, landing, home, job, report, history, login, register, error
+    └── static/            # app.css, app.js, vendor/ (Pico.css, HTMX)
 ```
 
 ## 2. Main sequences

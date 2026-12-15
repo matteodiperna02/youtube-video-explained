@@ -2,7 +2,7 @@
 
 Turn any YouTube video into a clear, structured report: preview, title, description and full summary. Built step by step with PocketFlow (LLM workflows), Python, MySQL and FastAPI. Users keep a history of analyzed videos. The repo documents every phase, from analysis to deploy.
 
-> Status: **Phase 6 implemented**: JSON web API with FastAPI (cookie sessions with CSRF protection, analyses as background jobs with polling, daily limit, OpenAPI docs at `/docs`), on top of MySQL 8, accounts and per-user history (Phase 5). 188 tests. Long videos use Map-Reduce: a 3-hour transcript is summarized in 30 s for $0.08. Real-video checks (Phases 3-6) are pending while YouTube blocks the IP. Next: Phase 7, web pages.
+> Status: **Phase 7 implemented**: web pages with Jinja2, Pico.css and HTMX (sign up, analyze with live progress, report with clickable timestamps, history with search, Markdown export), working without JavaScript too. Underneath: a JSON API with FastAPI (Phase 6), MySQL 8, accounts and per-user history (Phase 5). 232 tests. Long videos use Map-Reduce: a 3-hour transcript is summarized in 30 s for $0.08. Real-video checks (Phases 3-7) are pending while YouTube blocks the IP. Next: Phase 8, tests and CI.
 
 ## Phases
 
@@ -17,7 +17,7 @@ Each phase has a page in [`docs/phases/`](docs/phases/) and a git tag. The full 
 | 4 | Summary quality and Map-Reduce | Implemented, 5-video comparison pending | [04-quality-map-reduce](docs/phases/04-quality-map-reduce.md) |
 | 5 | MySQL, accounts and history | Implemented, real-video check pending | [05-mysql-accounts](docs/phases/05-mysql-accounts.md) |
 | 6 | Web API (FastAPI) | Implemented, real-video check pending | [06-web-api](docs/phases/06-web-api.md) |
-| 7 | Web frontend | To do | |
+| 7 | Web frontend | Implemented, browser and real-video check pending | [07-web-frontend](docs/phases/07-web-frontend.md) |
 | 8 | Tests and CI | To do | |
 | 9 | Deploy | To do | |
 | 10 | Final docs and release | To do | |
@@ -36,7 +36,7 @@ uv run python -m app.utils.call_llm                       # test LLM call
 uv run python main.py register --email you@example.com    # then: login --email ...
 uv run python main.py analyze --url <youtube-url> --lang it --format md   # report in output/
 uv run python main.py history                             # your videos; reopen with: show <id>
-uv run uvicorn app.web.main:create_app --factory --reload # web API: http://127.0.0.1:8000/docs
+uv run uvicorn app.web.main:create_app --factory --reload # site: http://127.0.0.1:8000/  API: /docs
 uv run python experiments/branching_flow.py <youtube-url>  # PocketFlow exercise
 ```
 
@@ -84,7 +84,8 @@ app/
   db/           SQLAlchemy models, repositories, Alembic migrations
   services/     use cases shared by CLI and web: analysis, accounts, jobs
   cli/          analyze, register, login, history, show
-  web/          FastAPI: auth, analyses (background jobs), history
+  web/          FastAPI: JSON API (auth, analyses as background jobs, history) and web pages
+                (Jinja2 templates, Pico.css, HTMX in static/vendor)
 experiments/    small learning exercises
 tests/
 docs/           roadmap, design doc, database reference, one page per phase

@@ -454,7 +454,7 @@ def test_openapi_documents_every_endpoint(client):
     post = spec["paths"]["/api/analyses"]["post"]
     assert {"200", "202", "401", "403", "422", "429"} <= set(post["responses"])
     assert client.get("/docs").status_code == 200
-    assert client.get("/", follow_redirects=False).headers["location"] == "/docs"
+    assert client.get("/").headers["content-type"].startswith("text/html")  # web pages
 
 
 def test_health(client):

@@ -325,3 +325,13 @@ Every external utility (`call_llm_structured`, `get_video_metadata`, `fetch_tran
 | CSRF | "CSRF protection" | double-submit cookie: `csrftoken` cookie + `X-CSRF-Token` header on every POST and DELETE | No server-side state and works with HTMX (Phase 7). The session cookie is also `HttpOnly` and `SameSite=Lax` |
 | New error codes | 10 codes | plus `daily_limit` (HTTP 429), `job_interrupted`, `internal_error` | Same message mechanism in `it` and `en` |
 | `analysis_jobs.report_id` | FK | FK `ON DELETE SET NULL` | Deleting a report must not delete the record of the job that produced it |
+
+## 11. Differences between design and implementation (Phase 7)
+
+| Point | Design | Implementation | Reason |
+| --- | --- | --- | --- |
+| How pages get data | "web" layer calling the services (architecture, section 1) | as designed: `routes/pages.py` calls `JobService`, `HistoryRepository`, `AccountService`; it does not call the JSON API | One process, no extra HTTP hop, same checks as the API |
+| HTMX polling (architecture, section 2.2) | `GET /analyses/{job_id}` every 2 seconds | `GET /jobs/{job_id}/status?seen=<status>`: an HTML fragment, `204` while the status is unchanged, `HX-Redirect` when done | HTMX swaps HTML, not JSON; `204` avoids redrawing and repeating the status to screen readers |
+| Embedded player | iframe in the report | thumbnail first, iframe created on click or on a timestamp | No YouTube request or cookie until the user wants the video |
+| Interface language | not decided | English interface; report labels in the summary language; errors in the language of the analysis | See [07-web-frontend.md, decisions](phases/07-web-frontend.md#3-decisions-made) |
+| `/` | redirect to `/docs` (Phase 6) | landing page (anonymous) or home with the URL field (logged in) | The site has pages now; `/docs` is linked in the footer |

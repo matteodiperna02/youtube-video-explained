@@ -1,0 +1,1 @@
+    assert client.get("/").headers["content-type"].startswith("text/html")  

@@ -71,12 +71,17 @@ class JobService:
             return Submission(youtube_id, language, job=active)
 
         limit = self.settings.daily_analysis_limit
-        if self.jobs.count_since(user_id, utcnow() - timedelta(hours=24)) >= limit:
+        if self.remaining_today(user_id) <= 0:
             raise AnalysisError("daily_limit", limit=limit)
 
         job = self.jobs.create(user_id, youtube_id, language)
         logger.info("Job %s created: %s (%s) for user %s", job.id, youtube_id, language, user_id)
         return Submission(youtube_id, language, job=job, created=True)
+
+    def remaining_today(self, user_id: int) -> int:
+        """New analyses the user can still start in the next 24 hours (RNF-7)."""
+        used = self.jobs.count_since(user_id, utcnow() - timedelta(hours=24))
+        return max(0, self.settings.daily_analysis_limit - used)
 
     def get(self, job_id: str, user_id: int) -> tuple[AnalysisJob, dict | None] | None:
         """The user's job and, once done, its report (None if removed from the history)."""
@@ -115,6 +120,14 @@ class JobService:
             else:
                 self.jobs.set_done(job_id, int(result.report_id))
                 logger.info("Job %s done: report %s", job_id, result.report_id)
+
+    def error_message(self, code: str, language: str) -> str:
+        """User-facing message of a job's error code, in the language of the analysis."""
+        try:
+            error = AnalysisError(code, max_hours=self.settings.max_video_seconds // 3600)
+        except ValueError:  # a code written by a newer version of the app
+            return code
+        return error.message(language)
 
     def recover(self) -> int:
         """At startup: jobs of a previous server process cannot finish any more."""

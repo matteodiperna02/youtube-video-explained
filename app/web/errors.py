@@ -1,17 +1,23 @@
-"""API errors: every error response has the same body, `{"error": {"code", "message"}}`.
+"""Error responses.
 
-Request validation errors (wrong JSON, missing fields) keep FastAPI's standard 422
+API (`/api/...`): every error has the same body, `{"error": {"code", "message"}}`;
+request validation errors (wrong JSON, missing fields) keep FastAPI's standard 422
 body, documented in the OpenAPI schema.
+
+Web pages (Phase 7): the same problems become an HTML page, never JSON or a traceback.
 """
 
 import logging
 
 from fastapi import FastAPI, Request
+from fastapi.exception_handlers import http_exception_handler
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import OperationalError
+from starlette.exceptions import HTTPException
 
 from app.core.errors import AnalysisError
 from app.services.accounts import AccountError
+from app.web.templating import error_page
 
 logger = logging.getLogger(__name__)
 
@@ -35,7 +41,21 @@ def error_body(code: str, message: str) -> dict:
     return {"error": {"code": code, "message": message}}
 
 
+def is_api(request: Request) -> bool:
+    return request.url.path.startswith(("/api/", "/docs", "/redoc", "/openapi.json"))
+
+
 def install_error_handlers(app: FastAPI) -> None:
+    @app.exception_handler(HTTPException)
+    async def http_error(request: Request, exc: HTTPException):
+        if is_api(request):
+            return await http_exception_handler(request, exc)
+        if exc.status_code == 404:
+            title, message = "Page not found", "This page does not exist."
+        else:  # 403 (CSRF), 405...: the detail is written for the user
+            title, message = "Request refused", str(exc.detail)
+        return error_page(request, exc.status_code, title, message)
+
     @app.exception_handler(ApiError)
     async def api_error(request: Request, exc: ApiError):
         headers = {"Retry-After": "3600"} if exc.status == 429 else None
@@ -49,6 +69,9 @@ def install_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(OperationalError)
     async def database_down(request: Request, exc: OperationalError):
         logger.error("Database error: %s", exc)
+        if not is_api(request):
+            message = "The service is temporarily unavailable, try again in a minute."
+            return error_page(request, 503, "Temporarily unavailable", message)
         return JSONResponse(
             error_body("database_unavailable", "The database is not reachable, try again later."),
             503,

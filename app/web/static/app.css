@@ -1,0 +1,277 @@
+/* Small additions to Pico.css. Colors come from Pico's variables, so light and dark
+   themes (and their contrast) keep working. */
+
+:root {
+  --yve-red: #d0021b;
+}
+
+/* Accessibility helpers */
+.skip-link {
+  position: absolute;
+  left: -9999px;
+}
+.skip-link:focus {
+  left: 1rem;
+  top: 1rem;
+  z-index: 10;
+  padding: 0.5rem 1rem;
+  background: var(--pico-background-color);
+  border: 2px solid var(--pico-primary);
+}
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+main:focus {
+  outline: none;
+}
+
+/* Navigation */
+header nav ul {
+  flex-wrap: wrap;
+}
+.brand {
+  text-decoration: none;
+  white-space: nowrap;
+}
+.logo {
+  color: var(--yve-red);
+}
+nav [aria-current="page"] {
+  text-decoration: underline;
+  text-underline-offset: 0.3em;
+}
+form.inline {
+  display: inline;
+  margin: 0;
+}
+.small {
+  padding: 0.35rem 0.8rem;
+  font-size: 0.875rem;
+}
+nav form.inline button {
+  margin: 0;
+}
+footer.container {
+  padding-top: 2rem;
+  color: var(--pico-muted-color);
+}
+
+/* Messages */
+.notice {
+  padding: 0.75rem 1rem;
+  border-left: 0.25rem solid var(--pico-primary);
+  background: var(--pico-card-background-color);
+  border-radius: var(--pico-border-radius);
+}
+.notice.warning {
+  border-left-color: #d4a72c;
+}
+.error {
+  color: var(--pico-del-color);
+}
+.hint,
+.empty {
+  color: var(--pico-muted-color);
+}
+.empty {
+  text-align: center;
+  padding: 2rem 1rem;
+}
+.lead {
+  font-size: 1.15rem;
+}
+
+/* Landing */
+.hero {
+  text-align: center;
+  padding: 3rem 0 2rem;
+}
+.hero .lead {
+  max-width: 40rem;
+  margin-inline: auto;
+}
+.cta a {
+  margin: 0.25rem;
+}
+.steps h2 {
+  font-size: 1.15rem;
+}
+.step {
+  display: inline-grid;
+  place-items: center;
+  width: 1.8rem;
+  height: 1.8rem;
+  margin-right: 0.4rem;
+  border-radius: 50%;
+  background: var(--pico-primary-background);
+  color: var(--pico-primary-inverse);
+  font-size: 0.95rem;
+}
+
+/* Forms */
+.options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.5rem;
+}
+.options legend {
+  width: 100%;
+}
+.auth {
+  max-width: 30rem;
+  margin-inline: auto;
+}
+
+/* Video lists (home, history) */
+.videos {
+  padding: 0;
+}
+.videos li {
+  list-style: none;
+  margin-bottom: 0.5rem;
+}
+.video {
+  display: grid;
+  grid-template-columns: 160px 1fr;
+  gap: 1rem;
+  align-items: center;
+  padding: 0.5rem;
+  border-radius: var(--pico-border-radius);
+  text-decoration: none;
+  color: inherit;
+}
+.video:hover,
+.video:focus-visible {
+  background: var(--pico-card-background-color);
+}
+.video img {
+  width: 160px;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: calc(var(--pico-border-radius) / 1.5);
+}
+.video strong {
+  color: var(--pico-primary);
+}
+.video small {
+  display: block;
+  color: var(--pico-muted-color);
+}
+.badge {
+  display: inline-block;
+  padding: 0 0.35rem;
+  border: 1px solid var(--pico-muted-border-color);
+  border-radius: 0.3rem;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+}
+@media (max-width: 576px) {
+  .video {
+    grid-template-columns: 112px 1fr;
+    gap: 0.75rem;
+  }
+  .video img {
+    width: 112px;
+  }
+}
+
+/* Job progress */
+.job-video {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+}
+.job-video img {
+  width: 160px;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: calc(var(--pico-border-radius) / 1.5);
+}
+
+/* Report */
+.report .meta {
+  color: var(--pico-muted-color);
+}
+.player {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  margin-bottom: var(--pico-spacing);
+  overflow: hidden;
+  border-radius: var(--pico-border-radius);
+  background: #000;
+}
+.player iframe,
+.facade,
+.facade img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+.facade img {
+  object-fit: cover;
+}
+.facade .play {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  display: grid;
+  place-items: center;
+  width: 4.5rem;
+  height: 3.2rem;
+  border-radius: 0.8rem;
+  background: rgba(0, 0, 0, 0.75);
+  color: #fff;
+  font-size: 1.5rem;
+}
+.facade:hover .play,
+.facade:focus-visible .play {
+  background: var(--yve-red);
+}
+.description {
+  white-space: pre-wrap;
+}
+.ts {
+  margin-right: 0.5rem;
+  font-variant-numeric: tabular-nums;
+  text-decoration: none;
+}
+.report h3 {
+  margin-top: 1.5rem;
+  margin-bottom: 0.5rem;
+  font-size: 1.15rem;
+}
+.report footer {
+  color: var(--pico-muted-color);
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+.actions > *,
+.actions form,
+.actions button,
+.actions [role="button"] {
+  margin: 0;
+}
+.actions form {
+  display: inline;
+}
+.copy-status {
+  color: var(--pico-muted-color);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    scroll-behavior: auto !important;
+  }
+}
