@@ -1,0 +1,33 @@
+# Local services. Phase 5: MySQL only; the app container comes in Phase 9.
+#   docker compose up -d db      # start (data survive restarts in the `mysql_data` volume)
+#   docker compose down          # stop; add -v to also delete the data
+# Values come from .env (see .env.example).
+
+services:
+  db:
+    image: mysql:8.4  # LTS
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?set MYSQL_ROOT_PASSWORD in .env}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-yve}
+      # Dedicated application user: full rights on its database only, never root.
+      MYSQL_USER: ${MYSQL_USER:-yve_app}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?set MYSQL_PASSWORD in .env}
+      MYSQL_TEST_DATABASE: ${MYSQL_TEST_DATABASE:-yve_test}
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+    ports:
+      - "127.0.0.1:${MYSQL_PORT:-3306}:3306"  # reachable only from this machine
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./docker/mysql/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+
+volumes:
+  mysql_data:

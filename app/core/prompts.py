@@ -1,7 +1,7 @@
 """Prompts. PROMPT_VERSION is part of the report cache key: change it whenever a
 prompt changes, so new reports are generated instead of reusing old ones.
 
-Rules from Phase 1 (docs/phases/01-analisi.md, section 7). Detailed prompt work is
+Rules from Phase 1 (docs/phases/01-analysis.md, section 7). Detailed prompt work is
 Phase 4.3.
 """
 

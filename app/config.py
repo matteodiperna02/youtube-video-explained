@@ -21,6 +21,9 @@ class Settings:
     chunk_max_tokens: int = 6000
     chunk_overlap_seconds: int = 30
     map_concurrency: int = 4  # parallel LLM calls in the Map step (1 = sequential BatchNode)
+    # Phase 5: MySQL. Without it the app uses the file stores and has no accounts.
+    database_url: str | None = None
+    session_days: int = 30
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -36,4 +39,6 @@ class Settings:
             chunk_max_tokens=int(os.getenv("CHUNK_MAX_TOKENS", "6000")),
             chunk_overlap_seconds=int(os.getenv("CHUNK_OVERLAP_SECONDS", "30")),
             map_concurrency=int(os.getenv("MAP_CONCURRENCY", "4")),
+            database_url=os.getenv("DATABASE_URL") or None,
+            session_days=int(os.getenv("SESSION_DAYS", "30")),
         )

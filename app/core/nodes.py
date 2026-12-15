@@ -37,7 +37,13 @@ from app.core.schemas import (
     Usage,
     VideoInfo,
 )
-from app.db.stores import ReportStore, TranscriptStore, report_key
+from app.db.stores import (
+    HistoryStore,
+    ReportStore,
+    StoredReport,
+    TranscriptStore,
+    report_key,
+)
 from app.utils.call_llm import acall_llm_structured, call_llm_structured
 from app.utils.chunking import chunk_transcript, format_timestamp, snap_to_marker
 from app.utils.language import foreign_script_words
@@ -113,11 +119,12 @@ class CheckCache(Node):
     def exec_fallback(self, prep_res, exc):
         logger.warning("Cache not available (%r): the video will be processed", exc)
 
-    def post(self, shared, prep_res, exec_res):
+    def post(self, shared, prep_res, exec_res: StoredReport | None):
         shared["from_cache"] = exec_res is not None
         if exec_res is not None:
-            shared["report"] = exec_res
-            logger.info("Report found in cache: %s", report_key(*prep_res))
+            shared["report"] = exec_res.report
+            shared["report_id"] = exec_res.id
+            logger.info("Report found in cache: %s (id %s)", report_key(*prep_res), exec_res.id)
             return "cached"
         return "new"
 
@@ -505,27 +512,51 @@ class BuildReport(Node):
 
 
 class SaveReport(Node):
-    def __init__(self, report_store: ReportStore, **kwargs):
+    """Saves a new report and adds it to the user's history (RF-11).
+
+    A report from the cache is not saved again, but it still goes to the history
+    of the user who asked for it. Both writes are idempotent, so a retry after a
+    half-done attempt is safe.
+    """
+
+    def __init__(
+        self, report_store: ReportStore, history_store: HistoryStore | None = None, **kwargs
+    ):
         super().__init__(**kwargs)
         self.report_store = report_store
+        self.history_store = history_store
 
     def prep(self, shared):
-        return shared["report"], shared.get("from_cache", False)
+        return (
+            shared["report"],
+            shared.get("from_cache", False),
+            shared.get("report_id"),
+            shared["request"].get("user_id"),
+        )
 
     def exec(self, prep_res):
-        report, from_cache = prep_res
-        if from_cache:
-            return None  # Phase 5: add the entry to the user's history here
-        return self.report_store.save(report, PROMPT_VERSION)
+        report, from_cache, report_id, user_id = prep_res
+        if not from_cache:
+            report_id = self.report_store.save(report, PROMPT_VERSION)
+        in_history = False
+        if user_id is not None and self.history_store is not None:
+            self.history_store.add(user_id, report_id)
+            in_history = True
+        return report_id, in_history
 
     def exec_fallback(self, prep_res, exc):
-        logger.error("Report not saved (%r): it is returned anyway", exc)
+        logger.error("Report or history entry not saved (%r): the report is returned anyway", exc)
+        return None, False
 
     def post(self, shared, prep_res, exec_res):
-        report = prep_res[0]
-        shared["report_id"] = exec_res or report_key(
-            report["video"]["id"], report["summary"]["language"], PROMPT_VERSION
+        report, _, cached_id, _ = prep_res
+        report_id, in_history = exec_res
+        shared["report_id"] = (
+            report_id
+            or cached_id
+            or report_key(report["video"]["id"], report["summary"]["language"], PROMPT_VERSION)
         )
+        shared["in_history"] = in_history
 
 
 class RenderReport(Node):

@@ -1,367 +1,478 @@
 # Worklog
 
-## Fase 0 - Preparazione e studio di PocketFlow (completata)
+## Phase 0 - Setup and PocketFlow study (done)
 
-**Analisi iniziale**
+**Initial analysis**
 
-- Letta la roadmap in `docs/complete-roadmap.md` e controllato lo stato della repo: solo `README.md`, `docs/` e `worklog.md` vuoto.
-- Verificato l'ambiente: Python di sistema 3.9.6, `uv` disponibile, nessuna chiave LLM nell'ambiente.
+- Read the roadmap in `docs/complete-roadmap.md` and checked the state of the repo: only `README.md`, `docs/` and an empty `worklog.md`.
+- Checked the environment: system Python 3.9.6, `uv` available, no LLM key in the environment.
 
-**0.1 - Studio di PocketFlow**
+**0.1 - PocketFlow study**
 
-- Clonati in `reference/`, cartella esclusa da git: il tutorial `PocketFlow-Tutorial-Youtube-Made-Simple` e il sorgente di `PocketFlow`.
-- Letto `pocketflow/__init__.py` (99 righe) e i file del tutorial: `flow.py`, `main.py`, `utils/youtube_processor.py`, `utils/call_llm.py`, `requirements.txt`.
-- Scritti gli appunti in `docs/phases/00-setup.md` (sezione 5): ciclo `prep → exec → post`, retry ed `exec_fallback`, azioni e rami, copia dei nodi nel Flow, shared store e params, Batch, Async, struttura del tutorial.
+- Cloned into `reference/`, a folder excluded from git: the `PocketFlow-Tutorial-Youtube-Made-Simple` tutorial and the `PocketFlow` source.
+- Read `pocketflow/__init__.py` (99 lines) and the tutorial files: `flow.py`, `main.py`, `utils/youtube_processor.py`, `utils/call_llm.py`, `requirements.txt`.
+- Wrote the notes in `docs/phases/00-setup.md` (section 5): `prep → exec → post` cycle, retries and `exec_fallback`, actions and branches, node copying in the Flow, shared store and params, Batch, Async, structure of the tutorial.
 
-**0.4 - Preparazione della repo**
+**0.4 - Repo setup**
 
-- Creato `pyproject.toml` (Python >=3.12) con le dipendenze `pocketflow==0.0.3`, `youtube-transcript-api` 1.x, `python-dotenv` e `pyyaml`; nei gruppi `dev` (`pytest`, `ruff`) e `tutorial` (`requests`, `beautifulsoup4`); configurazione di Ruff e pytest.
-- Installato Python 3.12 con `uv python install 3.12`, creato `.python-version`, eseguito `uv sync`: ambiente `.venv` e `uv.lock` creati.
-- Creata la struttura delle cartelle: `app/core`, `app/utils`, `app/db`, `app/cli`, `app/web`, `tests/`, `experiments/`, `docs/phases/`.
-- Creati `.gitignore` (con `.env`, `.env.*`, `reference/`, `output.html`, `*.log`), `.env.example` e `LICENSE` (MIT).
-- Aggiornato `README.md`: stato del progetto, tabella delle 11 fasi, avvio rapido con `uv`, struttura della repo, licenza.
+- Created `pyproject.toml` (Python >=3.12) with the dependencies `pocketflow==0.0.3`, `youtube-transcript-api` 1.x, `python-dotenv` and `pyyaml`; in the groups `dev` (`pytest`, `ruff`) and `tutorial` (`requests`, `beautifulsoup4`); Ruff and pytest configuration.
+- Installed Python 3.12 with `uv python install 3.12`, created `.python-version`, ran `uv sync`: `.venv` environment and `uv.lock` created.
+- Created the folder structure: `app/core`, `app/utils`, `app/db`, `app/cli`, `app/web`, `tests/`, `experiments/`, `docs/phases/`.
+- Created `.gitignore` (with `.env`, `.env.*`, `reference/`, `output.html`, `*.log`), `.env.example` and `LICENSE` (MIT).
+- Updated `README.md`: project status, table of the 11 phases, quick start with `uv`, repo structure, license.
 
-**0.2 - Tutorial aggiornato e provato**
+**0.2 - Tutorial updated and tried**
 
-- Verificate le versioni installate (`pocketflow` 0.0.3, `youtube-transcript-api` 1.2.6) ed esaminata la nuova API (`YouTubeTranscriptApi().fetch()`, `list()`, eccezioni).
-- Riscritto `reference/tutorial/utils/youtube_processor.py`:
-  - `fetch()` al posto di `get_transcript()`, rimossa nella 1.0;
-  - lingua preferita `en`/`it`, poi qualsiasi lingua disponibile;
-  - titolo da oEmbed invece dello scraping del tag `<title>`;
-  - URL passabile da riga di comando.
-- Provata l'utility su 5 video, tutti riusciti: Lex Fridman #459 (320.843 caratteri di transcript), Karpathy "Let's build GPT" (110.755), 3Blue1Brown "But what is a neural network?" (18.430), Simon Sinek TED (16.778), Rick Astley (2.089).
-- Sostituito `reference/tutorial/utils/call_llm.py` (era AnthropicVertex) con un rimando alla `call_llm` del progetto.
-- Fatto girare il flow completo del tutorial (`main.py`) su 3 video: Rick Astley (26 s), 3Blue1Brown (24 s), Simon Sinek (28 s). Ogni report ha 5 argomenti e 15 domande; HTML salvati in `reference/outputs/` e controllati.
-- Salvate le modifiche al tutorial in `experiments/tutorial-phase0.patch`, riapplicabili con `git apply`.
+- Checked the installed versions (`pocketflow` 0.0.3, `youtube-transcript-api` 1.2.6) and examined the new API (`YouTubeTranscriptApi().fetch()`, `list()`, exceptions).
+- Rewrote `reference/tutorial/utils/youtube_processor.py`:
+  - `fetch()` instead of `get_transcript()`, removed in 1.0;
+  - preferred language `en`/`it`, then any available language;
+  - title from oEmbed instead of scraping the `<title>` tag;
+  - URL can be passed from the command line.
+- Tried the utility on 5 videos, all successful: Lex Fridman #459 (320,843 transcript characters), Karpathy "Let's build GPT" (110,755), 3Blue1Brown "But what is a neural network?" (18,430), Simon Sinek TED (16,778), Rick Astley (2,089).
+- Replaced `reference/tutorial/utils/call_llm.py` (it was AnthropicVertex) with a pointer to the project's `call_llm`.
+- Ran the full tutorial flow (`main.py`) on 3 videos: Rick Astley (26 s), 3Blue1Brown (24 s), Simon Sinek (28 s). Each report has 5 topics and 15 questions; HTML saved in `reference/outputs/` and checked.
+- Saved the changes to the tutorial in `experiments/tutorial-phase0.patch`, which can be reapplied with `git apply`.
 
-**0.3 - Esercizio con ramo condizionale**
+**0.3 - Exercise with a conditional branch**
 
-- Scritto `experiments/branching_flow.py`: un Flow `ValidateURL` con ramo `valid` verso `ExtractInfo` (retry e `exec_fallback`) e ramo `invalid` verso `ReportError`.
-- Scritti 5 test in `tests/test_branching_flow.py`: 3 formati di URL validi, URL non valido, fallback dopo retry esauriti. Tutti verdi; Ruff pulito.
+- Wrote `experiments/branching_flow.py`: a `ValidateURL` Flow with a `valid` branch to `ExtractInfo` (retries and `exec_fallback`) and an `invalid` branch to `ReportError`.
+- Wrote 5 tests in `tests/test_branching_flow.py`: 3 valid URL formats, invalid URL, fallback after exhausted retries. All green; Ruff clean.
 
-**0.5 - Provider LLM**
+**0.5 - LLM provider**
 
-- Prima versione di `app/utils/call_llm.py` scritta per Claude (SDK `anthropic`); la chiave non c'era ancora.
-- Cambiato provider in OpenAI su scelta dell'autore:
-  - rimosso `anthropic`, aggiunto `openai` (3.68.0) con `uv remove` / `uv add`;
-  - elencati i modelli disponibili con la chiave (94);
-  - scelto `gpt-5.4-mini` come default.
-- Riscritto `app/utils/call_llm.py` con la Responses API di OpenAI:
-  - modello (`LLM_MODEL`) ed effort di ragionamento (`LLM_REASONING_EFFORT`) letti da `.env`;
-  - `system` passato come `instructions`; `max_output_tokens=16000`;
-  - `LLMError` se la risposta è incompleta o vuota, così i retry di PocketFlow scattano.
-- Aggiornato `.env.example`: `OPENAI_API_KEY`, `LLM_MODEL=gpt-5.4-mini`, `LLM_REASONING_EFFORT=low`.
-- Corretto `.env`: la chiave OpenAI era sotto `ANTHROPIC_API_KEY`, rinominata in `OPENAI_API_KEY` (valore invariato); aggiornati modello ed effort; permessi `600`; confermato escluso da git.
-- Chiamata di prova `uv run python -m app.utils.call_llm` riuscita con `gpt-5.4-mini`.
+- First version of `app/utils/call_llm.py` written for Claude (`anthropic` SDK); the key was not there yet.
+- Switched provider to OpenAI by the author's choice:
+  - removed `anthropic`, added `openai` (3.68.0) with `uv remove` / `uv add`;
+  - listed the models available with the key (94);
+  - chose `gpt-5.4-mini` as the default.
+- Rewrote `app/utils/call_llm.py` with OpenAI's Responses API:
+  - model (`LLM_MODEL`) and reasoning effort (`LLM_REASONING_EFFORT`) read from `.env`;
+  - `system` passed as `instructions`; `max_output_tokens=16000`;
+  - `LLMError` if the response is incomplete or empty, so PocketFlow's retries kick in.
+- Updated `.env.example`: `OPENAI_API_KEY`, `LLM_MODEL=gpt-5.4-mini`, `LLM_REASONING_EFFORT=low`.
+- Fixed `.env`: the OpenAI key was under `ANTHROPIC_API_KEY`, renamed to `OPENAI_API_KEY` (value unchanged); updated model and effort; permissions `600`; confirmed excluded from git.
+- Test call `uv run python -m app.utils.call_llm` succeeded with `gpt-5.4-mini`.
 
-**Documentazione e chiusura**
+**Documentation and wrap-up**
 
-- Aggiornata `docs/complete-roadmap.md`: riga LLM dello stack (OpenAI, `gpt-5.4-mini`) e checklist della Fase 0 spuntata.
-- Aggiornato `README.md`: Fase 0 completata, `OPENAI_API_KEY` nell'avvio rapido.
-- Riscritto `docs/phases/00-setup.md`:
-  - checklist completa e decisioni prese (incluso il passaggio a OpenAI);
-  - problemi incontrati e bozza di "Cosa ho imparato";
-  - comandi per provare e tabelle con i risultati sui video.
-- Verifica finale: 5 test verdi, `ruff check` e `ruff format` puliti.
+- Updated `docs/complete-roadmap.md`: LLM row of the stack (OpenAI, `gpt-5.4-mini`) and Phase 0 checklist ticked.
+- Updated `README.md`: Phase 0 done, `OPENAI_API_KEY` in the quick start.
+- Rewrote `docs/phases/00-setup.md`:
+  - complete checklist and decisions made (including the switch to OpenAI);
+  - problems found and a draft of "What I learned";
+  - commands to try and tables with the results on the videos.
+- Final check: 5 green tests, `ruff check` and `ruff format` clean.
 
-**Resta all'autore**
+**Left to the author**
 
-- Rileggere e riscrivere con parole proprie "Cosa ho imparato" in `docs/phases/00-setup.md`.
-- Commit e tag git `v0.0`.
+- Review and rewrite "What I learned" in `docs/phases/00-setup.md` in your own words.
+- Commit and git tag `v0.0`.
 
-## Fase 1 - Analisi dei requisiti (completata)
+## Phase 1 - Requirements analysis (done)
 
-**Decisioni dell'autore (1.6)**
+**Author's decisions (1.6)**
 
-- Chieste e registrate 3 decisioni:
-  - riassunto in italiano o inglese, a scelta dell'utente;
-  - database MySQL 8;
-  - durata massima dei video di 3 ore.
+- Asked and recorded 3 decisions:
+  - summary in Italian or English, chosen by the user;
+  - MySQL 8 database;
+  - maximum video duration of 3 hours.
 
-**1.4 - Casi limite provati**
+**1.4 - Edge cases tried**
 
-- Scritto `experiments/probe_edge_cases.py` (solo rete, nessun LLM): prova 9 formati di URL e 4 video campione.
-- Risultati sugli URL:
-  - riconosciuti `watch`, `youtu.be` con `?si=`, `shorts`, `embed`, `live`, `m.youtube.com` con `&t=`;
-  - nessun ID estratto da playlist, `vimeo.com` e ID senza URL;
-  - scoperto che la regex del tutorial accetterebbe domini non YouTube: serve la validazione del dominio.
-- Risultati sui video:
-  - ID inesistente → oEmbed `400` e `VideoUnavailable`;
-  - live 24/7 → `VideoUnplayable`;
-  - video normale con sottotitoli in molte lingue → elenco disponibile;
-  - durata ricavabile dall'ultimo snippet del transcript (116 min per Karpathy).
-- Ristretta l'eccezione catturata a `YouTubeTranscriptApiException` su indicazione di Ruff (BLE001).
+- Wrote `experiments/probe_edge_cases.py` (network only, no LLM): tries 9 URL formats and 4 sample videos.
+- Results on the URLs:
+  - recognized `watch`, `youtu.be` with `?si=`, `shorts`, `embed`, `live`, `m.youtube.com` with `&t=`;
+  - no ID extracted from playlists, `vimeo.com` and IDs without a URL;
+  - found that the tutorial's regex would accept non-YouTube domains: domain validation is needed.
+- Results on the videos:
+  - nonexistent ID → oEmbed `400` and `VideoUnavailable`;
+  - 24/7 live → `VideoUnplayable`;
+  - normal video with subtitles in many languages → list available;
+  - duration derivable from the last transcript snippet (116 min for Karpathy).
+- Narrowed the caught exception to `YouTubeTranscriptApiException` as suggested by Ruff (BLE001).
 
-**1.3 - Tempi e costi misurati**
+**1.3 - Times and costs measured**
 
-- Recuperato dalla documentazione ufficiale OpenAI il prezzo di `gpt-5.4-mini`: $0,75 / 1M token in input, $4,50 / 1M in output; limite di 272k token in input e 128k in output.
-- Scritto `experiments/measure_summary_cost.py`: scarica il transcript con timestamp, chiama il modello con un prompt di riassunto e stampa tempo, token e costo; output in `experiments/output/`, aggiunta al `.gitignore`.
-- Misurato:
-  - 3Blue1Brown (18 min): 3.977 token in input, 2.141 in output, 12,8 s, $0,013;
-  - Karpathy (1 h 56 min): 24.016 in input, 1.549 in output, 10,9 s, $0,025;
-  - stima per 3 h: circa $0,04 e circa 15 s.
-- Conclusione: un video di 3 ore entra in una sola chiamata. Il Map-Reduce della Fase 4 non serve per il contesto, ma va valutato per la qualità.
-- Corretto un problema di `load_dotenv()` quando lo script arriva da stdin: percorso del `.env` esplicito.
+- Retrieved the price of `gpt-5.4-mini` from the official OpenAI documentation: $0.75 / 1M input tokens, $4.50 / 1M output; limit of 272k input tokens and 128k output.
+- Wrote `experiments/measure_summary_cost.py`: downloads the transcript with timestamps, calls the model with a summary prompt and prints time, tokens and cost; output in `experiments/output/`, added to `.gitignore`.
+- Measured:
+  - 3Blue1Brown (18 min): 3,977 input tokens, 2,141 output, 12.8 s, $0.013;
+  - Karpathy (1 h 56 min): 24,016 input, 1,549 output, 10.9 s, $0.025;
+  - estimate for 3 h: about $0.04 and about 15 s.
+- Conclusion: a 3-hour video fits in a single call. The Phase 4 Map-Reduce is not needed for context, but it should be evaluated for quality.
+- Fixed a `load_dotenv()` problem when the script comes from stdin: explicit `.env` path.
 
-**1.5 - Riassunti a mano e formato del report**
+**1.5 - Hand-written summaries and report format**
 
-- Scaricati i transcript con timestamp di 3Blue1Brown (raggruppati per minuto) e Karpathy (ogni 2 minuti) e letti per intero.
-- Scritti a mano i due riassunti in `docs/phases/01-riassunti-manuali.md`: sintesi, punti chiave, 7 e 9 sezioni per argomento con timestamp allineati al transcript, conclusioni.
-- Confrontati con il riassunto di `gpt-5.4-mini`. Problemi trovati:
-  - una sezione per minuto invece che per argomento;
-  - timestamp `[102:00]`;
-  - numeri concreti persi;
-  - parti promozionali incluse;
-  - grassetti casuali.
-- Fissate 5 regole per un buon riassunto e la struttura JSON canonica del report (`video`, `summary`, `meta`), con Markdown e HTML generati dal JSON.
+- Downloaded the transcripts with timestamps of 3Blue1Brown (grouped by minute) and Karpathy (every 2 minutes) and read them in full.
+- Wrote the two summaries by hand in `docs/phases/01-manual-summaries.md`: overview, key points, 7 and 9 sections by topic with timestamps aligned to the transcript, conclusions.
+- Compared them with the `gpt-5.4-mini` summary. Problems found:
+  - one section per minute instead of per topic;
+  - `[102:00]` timestamps;
+  - concrete numbers lost;
+  - promotional parts included;
+  - random bold text.
+- Set 5 rules for a good summary and the canonical JSON structure of the report (`video`, `summary`, `meta`), with Markdown and HTML generated from the JSON.
 
-**Documentazione**
+**Documentation**
 
-- Scritto `docs/phases/01-analisi.md`:
-  - problema e 6 user story;
-  - 14 requisiti funzionali (input, report, storico, cache, account);
-  - 10 requisiti non funzionali con le misure;
-  - 14 casi limite con verifica, comportamento e messaggio;
-  - formato del report, decisioni, problemi, bozza di "Cosa ho imparato", comandi per provare.
-- Aggiornata `docs/complete-roadmap.md`: checklist della Fase 1 spuntata, stack segnato come confermato.
-- Aggiornato `README.md`: Fase 1 completata, link al documento.
-- Verifica finale: 5 test verdi, `ruff check` e `ruff format` puliti.
+- Wrote `docs/phases/01-analysis.md`:
+  - problem and 6 user stories;
+  - 14 functional requirements (input, report, history, cache, accounts);
+  - 10 non-functional requirements with measurements;
+  - 14 edge cases with verification, behavior and message;
+  - report format, decisions, problems, draft of "What I learned", commands to try.
+- Updated `docs/complete-roadmap.md`: Phase 1 checklist ticked, stack marked as confirmed.
+- Updated `README.md`: Phase 1 done, link to the document.
+- Final check: 5 green tests, `ruff check` and `ruff format` clean.
 
-**Integrazioni dopo il blocco di YouTube**
+**Additions after the YouTube block**
 
-- Una sessione parallela ha segnalato che alle 18:23 YouTube ha restituito `IpBlocked` all'IP di casa dopo circa 25 richieste di transcript in circa un'ora; sospese le richieste a YouTube.
-- Verificato offline che la regex del tutorial estrae un "ID" anche da `https://example.com/abcdefghijk`.
-- Aggiornato `docs/phases/01-analisi.md`:
-  - caso limite "Richiesta bloccata" segnato come verificato anche in locale;
-  - aggiunti gli esempi "Me at the zoo" (19 s, 212 caratteri) e Lex Fridman #459 (306 min, oltre il limite);
-  - aggiunto il caso "riassunto con parole in un'altra lingua" (parola russa in un riassunto italiano);
-  - nuovi requisiti RNF-11 (transcript scaricato una volta e salvato, niente retry immediati su blocco, test su transcript salvati) e RNF-12 (controllo della lingua dell'output);
-  - nuova decisione: salvare i transcript per `video_id`;
-  - due nuovi problemi e un nuovo punto in "Cosa ho imparato".
-- Aggiunto in `experiments/probe_edge_cases.py` l'avviso di eseguirlo con moderazione.
+- A parallel session reported that at 18:23 YouTube returned `IpBlocked` to the home IP after about 25 transcript requests in about an hour; requests to YouTube suspended.
+- Verified offline that the tutorial's regex extracts an "ID" even from `https://example.com/abcdefghijk`.
+- Updated `docs/phases/01-analysis.md`:
+  - "Request blocked" edge case marked as verified locally too;
+  - added the examples "Me at the zoo" (19 s, 212 characters) and Lex Fridman #459 (306 min, over the limit);
+  - added the case "summary with words in another language" (a Russian word in an Italian summary);
+  - new requirements RNF-11 (transcript downloaded once and saved, no immediate retries on a block, tests on saved transcripts) and RNF-12 (output language check);
+  - new decision: save transcripts per `video_id`;
+  - two new problems and a new point in "What I learned".
+- Added to `experiments/probe_edge_cases.py` a warning to run it sparingly.
 
-**Resta all'autore**
+**Left to the author**
 
-- Non eseguire per un po' script che scaricano transcript (`probe_edge_cases.py`, `measure_summary_cost.py`, tutorial).
-- Rileggere e approvare requisiti, casi limite e formato del report (criterio di uscita).
-- Rileggere "Cosa ho imparato" in `docs/phases/01-analisi.md`.
-- Commit e tag git `v0.1`.
+- Do not run scripts that download transcripts for a while (`probe_edge_cases.py`, `measure_summary_cost.py`, tutorial).
+- Review and approve requirements, edge cases and report format (exit criterion).
+- Review "What I learned" in `docs/phases/01-analysis.md`.
+- Commit and git tag `v0.1`.
 
-## Fase 2 - Design del sistema (completata)
+## Phase 2 - System design (done)
 
-**Preparazione**
+**Preparation**
 
-- Verificato che nessun'altra sessione stesse lavorando sulla repo, per evitare sovrascritture come nella Fase 1.
-- Riletti il modello di design doc del tutorial (`reference/tutorial/docs/design.md`) e i requisiti della Fase 1 (RNF-1…12, casi limite, formato del report).
-- Verificati offline due presupposti tecnici:
-  - l'SDK `openai` ha `responses.parse(text_format=...)` per l'output strutturato, e `pydantic` 2.14 è già installato;
-  - i segmenti di `youtube-transcript-api` hanno `start` e `duration`, quindi i timestamp si calcolano dal codice.
+- Checked that no other session was working on the repo, to avoid overwrites like in Phase 1.
+- Re-read the tutorial's design doc template (`reference/tutorial/docs/design.md`) and the Phase 1 requirements (RNF-1…12, edge cases, report format).
+- Verified two technical assumptions offline:
+  - the `openai` SDK has `responses.parse(text_format=...)` for structured output, and `pydantic` 2.14 is already installed;
+  - `youtube-transcript-api` segments have `start` and `duration`, so timestamps can be computed in code.
 
-**2.1-2.5 - `docs/design.md`** (struttura "Agentic Coding": requisiti, flow, utility, dati, nodi)
+**2.1-2.5 - `docs/design.md`** ("Agentic Coding" structure: requirements, flow, utilities, data, nodes)
 
-- Requisiti in sintesi e motivo per un flow deterministico invece di un agente.
-- Flow in Mermaid con 11 nodi e due rami:
-  - `CheckCache` → `cached`/`new`, subito dopo `ValidateURL`;
-  - `ChunkTranscript` → `single` (`SummarizeWhole`) o `multi` (`SummarizeChunks` + `CombineSummary`).
-- Tabella delle differenze rispetto al flow della roadmap e dei nodi da implementare in ciascuna fase (3, 4, 5, 6).
-- 12 utility con file, input/output e motivo.
-- Scelta motivata della YouTube Data API v3 invece di `yt-dlp` per i metadati, con modalità ridotta oEmbed se manca la chiave.
-- Shared store: chiavi e tipi, tabella "scritta da / letta da", modelli Pydantic per l'output dell'LLM (`Section`, `ChunkNotes`, `Summary`), parametri da `.env` con default.
-- Stima di costo e tempo per un video di 3 ore con il Map-Reduce: circa $0,07.
-- Tabella dei nodi: tipo, `prep`, `exec`, `post` e azione, retry, fallback.
-- Strategia sugli errori: errori temporanei come eccezioni (retry di PocketFlow), errori definitivi restituiti come valore da `exec`, così su `IpBlocked` non si ritenta (RNF-11).
-- 10 codici di errore di dominio con nodo che li rileva e messaggio; gestione dei casi limite che non sono errori.
-- Strategia di test senza rete: utility sostituibili, transcript salvati, store in memoria.
+- Requirements in short and the reason for a deterministic flow instead of an agent.
+- Flow in Mermaid with 11 nodes and two branches:
+  - `CheckCache` → `cached`/`new`, right after `ValidateURL`;
+  - `ChunkTranscript` → `single` (`SummarizeWhole`) or `multi` (`SummarizeChunks` + `CombineSummary`).
+- Table of differences from the roadmap flow and of the nodes to implement in each phase (3, 4, 5, 6).
+- 12 utilities with file, input/output and reason.
+- Reasoned choice of the YouTube Data API v3 over `yt-dlp` for metadata, with an oEmbed reduced mode if the key is missing.
+- Shared store: keys and types, "written by / read by" table, Pydantic models for the LLM output (`Section`, `ChunkNotes`, `Summary`), parameters from `.env` with defaults.
+- Cost and time estimate for a 3-hour video with Map-Reduce: about $0.07.
+- Node table: type, `prep`, `exec`, `post` and action, retries, fallback.
+- Error strategy: temporary errors as exceptions (PocketFlow retries), definitive errors returned as a value from `exec`, so `IpBlocked` is not retried (RNF-11).
+- 10 domain error codes with the node that detects them and the message; handling of the edge cases that are not errors.
+- Test strategy without network: replaceable utilities, saved transcripts, in-memory store.
 
 **2.6-2.7 - `docs/architecture.md`**
 
-- Diagramma a strati (interfacce, servizi, core, utility, persistenza, servizi esterni), regole di dipendenza e struttura delle cartelle prevista.
-- Diagrammi di sequenza: analisi da CLI e analisi via web con job in background e polling.
-- Schema del database in Mermaid: `users`, `videos`, `transcripts`, `reports`, `user_reports`, `analysis_jobs`, con vincoli, indici e motivo del report salvato come JSON.
+- Layer diagram (interfaces, services, core, utilities, persistence, external services), dependency rules and planned folder structure.
+- Sequence diagrams: analysis from the CLI and analysis via web with a background job and polling.
+- Database schema in Mermaid: `users`, `videos`, `transcripts`, `reports`, `user_reports`, `analysis_jobs`, with constraints, indexes and the reason for saving the report as JSON.
 
-**Verifiche e documentazione**
+**Checks and documentation**
 
-- Confrontati i 15 casi limite della Fase 1 con il design. Uno mancava, la richiesta contemporanea dello stesso video; aggiunta la deduplicazione dei job in `design.md` e `architecture.md` (con un indice in `analysis_jobs`).
-- Scritto `docs/phases/02-design.md`: checklist, 12 decisioni con alternative scartate, problemi, bozza di "Cosa ho imparato", come verificare.
-- Aggiornata `docs/complete-roadmap.md`: checklist della Fase 2 spuntata e nota con i link ai documenti e alle differenze del flow.
-- Aggiornato `README.md`: Fase 2 completata e link ai documenti.
-- Controllati con uno script Python tutti i link relativi e le ancore dei documenti: nessun errore.
-- Nessun file di codice modificato (criterio di uscita della fase).
+- Compared the 15 Phase 1 edge cases with the design. One was missing, the simultaneous request of the same video; added job deduplication to `design.md` and `architecture.md` (with an index on `analysis_jobs`).
+- Wrote `docs/phases/02-design.md`: checklist, 12 decisions with discarded alternatives, problems, draft of "What I learned", how to verify.
+- Updated `docs/complete-roadmap.md`: Phase 2 checklist ticked and a note with links to the documents and the flow differences.
+- Updated `README.md`: Phase 2 done and links to the documents.
+- Checked all relative links and anchors of the documents with a Python script: no errors.
+- No code files changed (exit criterion of the phase).
 
-**Resta all'autore**
+**Left to the author**
 
-- Rileggere e approvare `docs/design.md` e `docs/architecture.md`, in particolare la scelta della YouTube Data API.
-- Creare una chiave della YouTube Data API v3 su Google Cloud prima della Fase 3. È gratuita (10.000 unità al giorno) e va inserita in `.env` come `YOUTUBE_API_KEY`.
-- Rileggere "Cosa ho imparato" in `docs/phases/02-design.md`.
-- Commit e tag git `v0.2`.
+- Review and approve `docs/design.md` and `docs/architecture.md`, especially the choice of the YouTube Data API.
+- Create a YouTube Data API v3 key on Google Cloud before Phase 3. It is free (10,000 units per day) and goes into `.env` as `YOUTUBE_API_KEY`.
+- Review "What I learned" in `docs/phases/02-design.md`.
+- Commit and git tag `v0.2`.
 
-## Fase 3 - Backend core da riga di comando (implementata, manca la prova su un video reale)
+## Phase 3 - Core backend from the command line (implemented, real-video check missing)
 
-**Premesse**
+**Premises**
 
-- Decisione dell'autore: la chiave della YouTube Data API resta un punto aperto. I metadati arrivano da oEmbed (titolo, canale, thumbnail), la durata dal transcript, e la descrizione non è disponibile.
-- Vincolo: YouTube bloccava l'IP. Sviluppo e test sono stati fatti senza rete, con transcript sintetici, YouTube e LLM finti e store in memoria. Una sola prova reale, alla fine.
+- Author's decision: the YouTube Data API key remains an open point. Metadata comes from oEmbed (title, channel, thumbnail), duration from the transcript, and the description is not available.
+- Constraint: YouTube was blocking the IP. Development and tests were done without network, with synthetic transcripts, fake YouTube and LLM and in-memory stores. A single real run, at the end.
 
-**Dipendenze e configurazione**
+**Dependencies and configuration**
 
-- Aggiunte `jinja2`, `requests` (spostata dal gruppo `tutorial`) e `pydantic` come dipendenze principali.
-- `app/config.py`: `Settings` letti da `.env` (modello, effort, `YOUTUBE_API_KEY` facoltativa, `MAX_VIDEO_SECONDS`, `DATA_DIR`).
-- `.env.example`: aggiunti `YOUTUBE_API_KEY` (commentata, punto aperto), `MAX_VIDEO_SECONDS` e `DATA_DIR`.
-- `.gitignore`: aggiunti `output/` e `data/`.
-- `pyproject.toml`: file `*.md` esclusi da Ruff.
+- Added `jinja2`, `requests` (moved from the `tutorial` group) and `pydantic` as main dependencies.
+- `app/config.py`: `Settings` read from `.env` (model, effort, optional `YOUTUBE_API_KEY`, `MAX_VIDEO_SECONDS`, `DATA_DIR`).
+- `.env.example`: added `YOUTUBE_API_KEY` (commented out, open point), `MAX_VIDEO_SECONDS` and `DATA_DIR`.
+- `.gitignore`: added `output/` and `data/`.
+- `pyproject.toml`: `*.md` files excluded from Ruff.
 
 **Core** (`app/core/`)
 
-- `errors.py`: `AnalysisError(code, retryable)` con 10 codici e messaggi in italiano e inglese.
-- `schemas.py`: modelli Pydantic `VideoInfo`, `Segment`, `Transcript`, `Chunk`, `Section`, `Summary`, `Usage`, `Report` (JSON canonico).
-- `prompts.py`: `PROMPT_VERSION = "v1"`, prompt di sistema con le regole della Fase 1, prompt per il riassunto e per i video con poco parlato, numero di sezioni e punti in base alla durata.
+- `errors.py`: `AnalysisError(code, retryable)` with 10 codes and messages in Italian and English.
+- `schemas.py`: Pydantic models `VideoInfo`, `Segment`, `Transcript`, `Chunk`, `Section`, `Summary`, `Usage`, `Report` (canonical JSON).
+- `prompts.py`: `PROMPT_VERSION = "v1"`, system prompt with the Phase 1 rules, prompts for the summary and for videos with little speech, number of sections and points based on duration.
 - `nodes.py`:
-  - 9 nodi: `ValidateURL`, `CheckCache`, `FetchMetadata`, `FetchTranscript`, `ChunkTranscript`, `SummarizeWhole`, `BuildReport`, `SaveReport`, `RenderReport`;
-  - pattern `Failure`: gli errori definitivi sono restituiti da `exec` e sollevati in `post`, quindi non vengono ritentati;
-  - `validate_summary`: controlla il numero di punti e sezioni e le parole in alfabeti non latini, e porta i timestamp sul marcatore più vicino.
-- `flow.py`: `create_flow(...)` con i rami `cached`/`new` e `single`, con gli store passati nel costruttore.
+  - 9 nodes: `ValidateURL`, `CheckCache`, `FetchMetadata`, `FetchTranscript`, `ChunkTranscript`, `SummarizeWhole`, `BuildReport`, `SaveReport`, `RenderReport`;
+  - `Failure` pattern: definitive errors are returned by `exec` and raised in `post`, so they are not retried;
+  - `validate_summary`: checks the number of points and sections and words in non-Latin scripts, and snaps timestamps to the nearest marker.
+- `flow.py`: `create_flow(...)` with the `cached`/`new` and `single` branches, with the stores passed in the constructor.
 
-**Utility, store, servizio e CLI**
+**Utilities, stores, service and CLI**
 
-- `app/utils/call_llm.py`: aggiunta `call_llm_structured` (`responses.parse` con Pydantic), con calcolo di token e costo da una tabella prezzi.
+- `app/utils/call_llm.py`: added `call_llm_structured` (`responses.parse` with Pydantic), with token and cost calculation from a price table.
 - `app/utils/youtube.py`:
-  - `parse_video_url`, con controllo del dominio, rifiuto di playlist e canali e accettazione dell'ID semplice;
+  - `parse_video_url`, with a domain check, rejection of playlists and channels and acceptance of the bare ID;
   - `get_video_metadata` via oEmbed;
-  - `fetch_transcript`, che preferisce i sottotitoli manuali in it/en e mappa ogni eccezione su un codice d'errore.
-- `app/utils/chunking.py`: stima dei token, `format_timestamp`, marcatori `[m:ss]` ogni 30 secondi, blocco unico, `snap_to_marker`.
-- `app/utils/language.py`: rileva le parole in alfabeti non latini (RNF-12).
-- `app/utils/render.py` e template Jinja2 `report.md.j2` / `report.html.j2`: report in Markdown e HTML con player incorporato, descrizione espandibile e timestamp cliccabili.
-- `app/db/stores.py`: interfacce degli store, store su file (`data/transcripts`, `data/reports`) e store in memoria.
-- `app/services/analysis.py`: `analyze(url, language, fmt)`, condiviso con la futura API web.
-- `app/cli/main.py` e `main.py`: comando `analyze --url --lang it|en --format md|json|html --out`, opzione `-v` per i log e messaggi d'errore nella lingua scelta.
+  - `fetch_transcript`, which prefers manual it/en subtitles and maps every exception to an error code.
+- `app/utils/chunking.py`: token estimate, `format_timestamp`, `[m:ss]` markers every 30 seconds, single chunk, `snap_to_marker`.
+- `app/utils/language.py`: detects words in non-Latin scripts (RNF-12).
+- `app/utils/render.py` and Jinja2 templates `report.md.j2` / `report.html.j2`: Markdown and HTML reports with an embedded player, expandable description and clickable timestamps.
+- `app/db/stores.py`: store interfaces, file stores (`data/transcripts`, `data/reports`) and in-memory stores.
+- `app/services/analysis.py`: `analyze(url, language, fmt)`, shared with the future web API.
+- `app/cli/main.py` and `main.py`: `analyze --url --lang it|en --format md|json|html --out` command, `-v` option for logs and error messages in the chosen language.
 
-**Test e verifiche**
+**Tests and checks**
 
-- `tests/conftest.py`: transcript e video sintetici, `FakeYouTube`, `FakeLLM`, fixture con store in memoria.
-- `tests/test_utils.py`: 11 URL validi e 7 rifiutati, mappatura degli errori del transcript, timestamp, marcatori, blocco unico, rilevamento degli alfabeti.
-- `tests/test_flow.py`: 12 scenari del flow:
-  - report nuovo, cache, altra lingua con transcript riusato;
-  - retry su output non valido, fallimento LLM senza report parziale;
-  - blocco YouTube senza retry, errore di rete ritentato;
-  - video troppo lungo da transcript e da metadati, URL non valido;
-  - poco parlato, sottotitoli automatici.
-- Totale: 45 test verdi in 0,2 s; `ruff check` e `ruff format` puliti.
-- Prova reale di `call_llm_structured` su un transcript sintetico: riassunto in italiano, sezioni sui marcatori, $0,0029.
-- Prova della CLI completa con OpenAI vero e un transcript sintetico salvato in una cartella temporanea (poi cancellata): HTML in 5 s, $0,0039; la seconda esecuzione arriva dalla cache.
-- Prova reale su `aircAruvnKk` alle 18:47: `youtube_blocked` dopo una sola richiesta, senza retry, con messaggio chiaro. È il comportamento atteso, ma il criterio di uscita resta da verificare.
+- `tests/conftest.py`: synthetic transcripts and videos, `FakeYouTube`, `FakeLLM`, fixtures with in-memory stores.
+- `tests/test_utils.py`: 11 valid and 7 rejected URLs, transcript error mapping, timestamps, markers, single chunk, script detection.
+- `tests/test_flow.py`: 12 flow scenarios:
+  - new report, cache, other language with reused transcript;
+  - retry on invalid output, LLM failure without a partial report;
+  - YouTube block without retries, network error retried;
+  - video too long from the transcript and from the metadata, invalid URL;
+  - little speech, auto-generated subtitles.
+- Total: 45 green tests in 0.2 s; `ruff check` and `ruff format` clean.
+- Real run of `call_llm_structured` on a synthetic transcript: summary in Italian, sections on the markers, $0.0029.
+- Full CLI run with real OpenAI and a synthetic transcript saved in a temporary folder (then deleted): HTML in 5 s, $0.0039; the second run comes from the cache.
+- Real run on `aircAruvnKk` at 18:47: `youtube_blocked` after a single request, without retries, with a clear message. This is the expected behavior, but the exit criterion is still to be verified.
 
-**Correzioni durante il lavoro**
+**Fixes during the work**
 
-- `ruff format` aveva riformattato i blocchi Python dentro `docs/design.md`: blocco `shared` riscritto e Markdown escluso da Ruff.
-- Codice d'errore `live_in_progress` rinominato in `video_unplayable`.
-- Silenziato il logger `httpx2` nell'output di `-v`.
-- Il conteggio dei timestamp nell'HTML includeva il selettore JavaScript: corretto il dato nel documento (4 sezioni, non 5).
+- `ruff format` had reformatted the Python blocks inside `docs/design.md`: `shared` block rewritten and Markdown excluded from Ruff.
+- Error code `live_in_progress` renamed to `video_unplayable`.
+- Silenced the `httpx2` logger in the `-v` output.
+- The timestamp count in the HTML included the JavaScript selector: fixed the figure in the document (4 sections, not 5).
 
-**Documentazione**
+**Documentation**
 
-- `docs/design.md`: punto aperto sulla YouTube Data API, codice d'errore aggiornato, nuova sezione 7 "Differenze tra design e implementazione".
-- Scritto `docs/phases/03-backend-cli.md`: checklist, 9 decisioni, problemi, bozza di "Cosa ho imparato", comandi e tabella delle prove fatte.
-- `docs/complete-roadmap.md`: sottofasi 3.1-3.7 spuntate e nota sullo stato e sul punto aperto.
-- `README.md`: stato della Fase 3, link alla pagina della fase, comando `analyze` nell'avvio rapido.
+- `docs/design.md`: open point on the YouTube Data API, error code updated, new section 7 "Differences between design and implementation".
+- Wrote `docs/phases/03-backend-cli.md`: checklist, 9 decisions, problems, draft of "What I learned", commands and a table of the runs done.
+- `docs/complete-roadmap.md`: sub-phases 3.1-3.7 ticked and a note on the status and the open point.
+- `README.md`: Phase 3 status, link to the phase page, `analyze` command in the quick start.
 
-**Resta all'autore**
+**Left to the author**
 
-- Quando YouTube sblocca l'IP (di solito dopo qualche ora), lanciare la prova del criterio di uscita: `uv run python main.py -v analyze --url "https://www.youtube.com/watch?v=aircAruvnKk" --lang it`, poi lo stesso comando con `--format html`, che deve rispondere dalla cache.
-- Punto aperto futuro: creare `YOUTUBE_API_KEY` per avere descrizione e controllo della durata prima del transcript.
-- Rileggere "Cosa ho imparato" in `docs/phases/03-backend-cli.md`.
-- Commit e, dopo la prova reale, tag git `v0.3`.
+- When YouTube unblocks the IP (usually after a few hours), run the exit criterion check: `uv run python main.py -v analyze --url "https://www.youtube.com/watch?v=aircAruvnKk" --lang it`, then the same command with `--format html`, which must answer from the cache.
+- Future open point: create `YOUTUBE_API_KEY` to get the description and the duration check before the transcript.
+- Review "What I learned" in `docs/phases/03-backend-cli.md`.
+- Commit and, after the real run, git tag `v0.3`.
 
-## Fase 4 - Qualità del riassunto e affidabilità del flow (implementata, manca il confronto sui 5 video reali)
+## Phase 4 - Summary quality and flow reliability (implemented, comparison on 5 real videos missing)
 
-**Premesse**
+**Premises**
 
-- YouTube blocca ancora l'IP. Alle 18:55 una seconda prova del criterio della Fase 3 ha dato `youtube_blocked`: `list()` funzionava, `fetch()` no. Tutte le prove reali della fase usano un transcript sintetico e non fanno richieste a YouTube.
-- Testo di prova: *The Problems of Philosophy* (Project Gutenberg #5827), diviso in segmenti da 5 secondi a circa 1000 caratteri al minuto. Danno un transcript realistico di 2,5-3 ore.
+- YouTube still blocks the IP. At 18:55 a second run of the Phase 3 criterion gave `youtube_blocked`: `list()` worked, `fetch()` did not. All real runs in this phase use a synthetic transcript and make no requests to YouTube.
+- Test text: *The Problems of Philosophy* (Project Gutenberg #5827), split into 5-second segments at about 1000 characters per minute. It gives a realistic 2.5-3 hour transcript.
 
-**Correzione della Fase 3: scelta del transcript**
+**Phase 3 fix: transcript choice**
 
-- `app/utils/youtube.py`, `_pick`: la lingua parlata è quella della traccia generata da YouTube. Si prende la traccia manuale in quella lingua, altrimenti quella generata; senza traccia generata, si sceglie per lingua preferita.
-- Motivo: un video inglese con sottotitoli `it` della community veniva riassunto dalla traduzione.
-- Aggiunti 3 test.
+- `app/utils/youtube.py`, `_pick`: the spoken language is the one of the track generated by YouTube. Take the manual track in that language, otherwise the generated one; without a generated track, choose by preferred language.
+- Reason: an English video with community `it` subtitles was being summarized from the translation.
+- Added 3 tests.
 
 **Chunking (4.1)**
 
-- `app/config.py`: nuovi parametri `CHUNK_MAX_TOKENS` (6000), `CHUNK_OVERLAP_SECONDS` (30) e `MAP_CONCURRENCY` (4); aggiunti anche a `.env.example`.
+- `app/config.py`: new parameters `CHUNK_MAX_TOKENS` (6000), `CHUNK_OVERLAP_SECONDS` (30) and `MAP_CONCURRENCY` (4); also added to `.env.example`.
 - `app/utils/chunking.py`, `chunk_transcript`:
-  - un solo blocco se il testo sta nel limite;
-  - altrimenti calcola prima il numero di blocchi, con la sovrapposizione inclusa, poi crea blocchi della stessa dimensione;
-  - sovrapposizione di circa 30 secondi;
-  - la coda si unisce al blocco precedente solo se resta sotto il limite.
-- Verifiche: 25 min → 2 blocchi, 150 min → 6, 180 min → 7, tutti sotto i 6000 token e bilanciati.
+  - a single chunk if the text fits within the limit;
+  - otherwise it first computes the number of chunks, overlap included, then creates chunks of equal size;
+  - overlap of about 30 seconds;
+  - the tail is merged into the previous chunk only if it stays under the limit.
+- Checks: 25 min → 2 chunks, 150 min → 6, 180 min → 7, all under 6000 tokens and balanced.
 
-**Map-Reduce (4.2) e prompt (4.3)**
+**Map-Reduce (4.2) and prompts (4.3)**
 
-- `app/core/schemas.py`: nuovo modello `ChunkNotes` (sezioni e fatti concreti di un blocco).
+- `app/core/schemas.py`: new `ChunkNotes` model (sections and concrete facts of a chunk).
 - `app/core/prompts.py`:
-  - nuovi prompt `SUMMARIZE_CHUNK` e `COMBINE` (unione degli argomenti tra le parti, copertura di tutte le parti);
+  - new prompts `SUMMARIZE_CHUNK` and `COMBINE` (merging topics across parts, covering all parts);
   - `PROMPT_VERSION = "v2"`;
-  - `section_target` limitato a 12 sezioni.
-- `app/utils/call_llm.py`: nuova `acall_llm_structured` con `AsyncOpenAI`, provata dal vivo ($0,0008).
+  - `section_target` capped at 12 sections.
+- `app/utils/call_llm.py`: new `acall_llm_structured` with `AsyncOpenAI`, tried live ($0.0008).
 - `app/core/nodes.py`:
-  - `ChunkTranscript` usa `chunk_transcript` e restituisce `single` o `multi`;
-  - `SummarizeChunks` (`BatchNode` sequenziale);
-  - `SummarizeChunksParallel` (`AsyncParallelBatchNode`, semaforo creato in `prep_async`);
-  - `CombineSummary`, con le note formattate per parte.
-- `app/core/flow.py`: diventato `AsyncFlow`, con il ramo `chunk - "multi" >> map >> combine >> build`. Il nodo di Map si sceglie da `MAP_CONCURRENCY`.
-- `app/services/analysis.py`: nuova `analyze_async` (per FastAPI); `analyze` la avvolge con `asyncio.run`, quindi la CLI non cambia.
+  - `ChunkTranscript` uses `chunk_transcript` and returns `single` or `multi`;
+  - `SummarizeChunks` (sequential `BatchNode`);
+  - `SummarizeChunksParallel` (`AsyncParallelBatchNode`, semaphore created in `prep_async`);
+  - `CombineSummary`, with the notes formatted by part.
+- `app/core/flow.py`: became an `AsyncFlow`, with the branch `chunk - "multi" >> map >> combine >> build`. The Map node is chosen from `MAP_CONCURRENCY`.
+- `app/services/analysis.py`: new `analyze_async` (for FastAPI); `analyze` wraps it with `asyncio.run`, so the CLI does not change.
 
-**Validazione, retry e timestamp (4.4, 4.5)**
+**Validation, retries and timestamps (4.4, 4.5)**
 
 - `validate_notes`:
-  - accetta 1-6 sezioni senza campi vuoti, controlla l'alfabeto;
-  - porta i timestamp sui marcatori del proprio blocco.
+  - accepts 1-6 sections without empty fields, checks the script;
+  - snaps timestamps to the markers of its own chunk.
 - `CombineSummary`:
-  - `validate_summary` con marcatori = inizi delle sezioni delle note;
-  - `check_coverage`: almeno una sezione in ogni blocco, altrimenti retry.
-- Warning nel log con il motivo prima di ogni retry, sia per le note sia per il riassunto.
-- `exec_fallback` di tutti i nodi LLM → `summary_failed`, senza report parziale.
+  - `validate_summary` with markers = starts of the note sections;
+  - `check_coverage`: at least one section in every chunk, otherwise retry.
+- Warning in the log with the reason before every retry, for both notes and summary.
+- `exec_fallback` of all LLM nodes → `summary_failed`, without a partial report.
 
-**Test**
+**Tests**
 
 - `tests/conftest.py`:
-  - `FakeLLM` risponde in base allo schema (note o riassunto);
-  - ha una versione asincrona con ritardo e misura la concorrenza massima;
-  - nuova `make_notes`.
-- `tests/test_flow.py`: 7 nuovi test:
-  - ramo `multi` sequenziale e parallelo (6 chiamate di Map + 1 di combine, concorrenza ≤ limite e > 1 se parallelo);
-  - video breve senza Map-Reduce;
-  - retry di una nota non valida;
-  - blocco sempre in errore → `summary_failed` senza report salvato (sequenziale e parallelo);
-  - parte mancante → nuovo combine.
-- `tests/test_utils.py`: chunking su 25, 60, 150 e 180 minuti (limite, sovrapposizione senza buchi, copertura, bilanciamento, marcatori nel blocco) e trascrizione breve in un blocco.
-- Totale: 60 test verdi in 0,3 s; `ruff check` e `ruff format` puliti.
+  - `FakeLLM` answers according to the schema (notes or summary);
+  - it has an async version with a delay that measures the maximum concurrency;
+  - new `make_notes`.
+- `tests/test_flow.py`: 7 new tests:
+  - sequential and parallel `multi` branch (6 Map calls + 1 combine, concurrency ≤ limit and > 1 if parallel);
+  - short video without Map-Reduce;
+  - retry of an invalid note;
+  - chunk always failing → `summary_failed` with no report saved (sequential and parallel);
+  - missing part → new combine.
+- `tests/test_utils.py`: chunking on 25, 60, 150 and 180 minutes (limit, overlap without gaps, coverage, balance, markers inside the chunk) and a short transcript in one chunk.
+- Total: 60 green tests in 0.3 s; `ruff check` and `ruff format` clean.
 
-**Prove reali (LLM vero, transcript sintetico)**
+**Real runs (real LLM, synthetic transcript)**
 
-- 150 min, sequenziale: 116,6 s, $0,0718. Ci sono stati 3 retry senza motivo nel log, da cui il nuovo warning.
-- 150 min, parallelo: 48,5 s, $0,0698. Il Map passa da circa 53 a circa 12 s. Il combine ha scritto 17 sezioni su 15 chieste, da cui il target ≤12.
-- 150 min, parallelo, target corretto: 28,6 s, ma l'ultima sezione era a 1:47:45 e la sesta parte era persa, da cui `check_coverage`.
-- 150 min con `check_coverage`: tutte le parti coperte. Un retry per una nota con 5 sezioni, da cui il limite delle note portato a 6.
-- **180 min (criterio di uscita):** 7 blocchi, 29,5 s, 52.486 + 9.423 token, $0,0818, nessun retry, 13 sezioni, l'ultima a 2:34:10.
-- Lo script è salvato in `experiments/long_transcript_run.py` (parametri `--minutes` e `--concurrency`); i file temporanei sono stati cancellati.
+- 150 min, sequential: 116.6 s, $0.0718. There were 3 retries with no reason in the log, hence the new warning.
+- 150 min, parallel: 48.5 s, $0.0698. The Map goes from about 53 to about 12 s. The combine wrote 17 sections out of the 15 requested, hence the ≤12 target.
+- 150 min, parallel, fixed target: 28.6 s, but the last section was at 1:47:45 and the sixth part was lost, hence `check_coverage`.
+- 150 min with `check_coverage`: all parts covered. One retry for a note with 5 sections, hence the note limit raised to 6.
+- **180 min (exit criterion):** 7 chunks, 29.5 s, 52,486 + 9,423 tokens, $0.0818, no retries, 13 sections, the last at 2:34:10.
+- The script is saved in `experiments/long_transcript_run.py` (parameters `--minutes` and `--concurrency`); the temporary files were deleted.
 
-**Documentazione**
+**Documentation**
 
-- Scritto `docs/phases/04-qualita-map-reduce.md`: checklist, 10 decisioni, problemi, bozza di "Cosa ho imparato", comandi e tabella delle prove.
+- Wrote `docs/phases/04-quality-map-reduce.md`: checklist, 10 decisions, problems, draft of "What I learned", commands and a table of the runs.
 - `docs/design.md`:
-  - regola di scelta del transcript;
-  - righe di `SummarizeChunks` e `CombineSummary`;
-  - prompt `v2`;
+  - transcript choice rule;
+  - `SummarizeChunks` and `CombineSummary` rows;
+  - `v2` prompts;
   - `MAP_CONCURRENCY`;
-  - misura reale per 3 ore;
-  - nuova sezione 8 "Differenze tra design e implementazione (Fase 4)".
-- `docs/complete-roadmap.md`: 4.1-4.5 spuntati, nota sullo stato.
-- `README.md`: stato della Fase 4 e link alla pagina.
+  - real measurement for 3 hours;
+  - new section 8 "Differences between design and implementation (Phase 4)".
+- `docs/complete-roadmap.md`: 4.1-4.5 ticked, note on the status.
+- `README.md`: Phase 4 status and link to the page.
 
-**Resta all'autore**
+**Left to the author**
 
-- Quando YouTube sblocca l'IP:
-  - prova del criterio della Fase 3 (`aircAruvnKk`, poi lo stesso in HTML dalla cache);
-  - 4.6, confronto su 5 video di riferimento (brevi, lunghi, lingue diverse), annotando tempi e costi.
-- Rileggere "Cosa ho imparato" in `docs/phases/04-qualita-map-reduce.md`.
-- Commit e tag `v0.3`/`v0.4` dopo le prove reali.
+- When YouTube unblocks the IP:
+  - run of the Phase 3 criterion (`aircAruvnKk`, then the same in HTML from the cache);
+  - 4.6, comparison on 5 reference videos (short, long, different languages), noting times and costs.
+- Review "What I learned" in `docs/phases/04-quality-map-reduce.md`.
+- Commit and tags `v0.3`/`v0.4` after the real runs.
+
+## Translation of the documentation
+
+- Translated into English every Markdown document that was in Italian: `worklog.md`, `docs/complete-roadmap.md`, `docs/design.md`, `docs/architecture.md` and the 6 pages in `docs/phases/`. `README.md` was already in English.
+- Updated the section anchors in the links (e.g. `design.md#22-differences-from-the-roadmap`, `01-analysis.md#7-report-format-15`).
+- Renamed the phase pages with Italian names (`git mv`): `01-analisi.md` → `01-analysis.md`, `01-riassunti-manuali.md` → `01-manual-summaries.md`, `04-qualita-map-reduce.md` → `04-quality-map-reduce.md`; updated the references in the docs, `README.md`, the worklog and the comments in `app/core/prompts.py` and `app/core/schemas.py`.
+- Kept unchanged: requirement IDs (`RF-*`, `RNF-*`, used in the code) and the Italian version of the GitHub description in the roadmap.
+- The error table in `docs/design.md` now shows the English messages from `app/core/errors.py`.
+
+## Phase 5 - MySQL database, accounts and history (implemented, real-video check pending)
+
+**Premises**
+
+- Checked the state of the repo: Phases 0-4 implemented, real-video checks still waiting for YouTube to unblock the IP.
+- No paid runs and no requests to YouTube in this phase: every check uses fake YouTube and LLM, SQLite and the local MySQL.
+- A parallel session was translating the docs into English: the Phase 5 docs were written after it finished, and in English.
+
+**Dependencies, configuration and MySQL (5.1)**
+
+- Added `sqlalchemy` 2.1, `alembic`, `pymysql`, `cryptography` (MySQL 8 authentication) and `argon2-cffi`.
+- `app/config.py`: new `DATABASE_URL` (without it, Phase 3 file stores and no accounts) and `SESSION_DAYS` (30).
+- `docker-compose.yml`: MySQL 8.4 LTS, `utf8mb4`, `mysql_data` volume, port only on `127.0.0.1`, healthcheck.
+- `docker/mysql/init/01-test-database.sh`: creates `yve_test` and gives the application user rights on it.
+- `.env.example`: MySQL variables, `DATABASE_URL`, `TEST_DATABASE_URL`, `SESSION_DAYS`.
+- `.env`: added the same variables with random passwords generated locally (`openssl rand -hex 20`); OpenAI key untouched; permissions `600`.
+- Started Docker Desktop and `docker compose up -d db`; checked the grants of `yve_app` (only `yve` and `yve_test`).
+
+**Schema and migration (5.2, 5.3)**
+
+- `app/db/models.py`: `User`, `Session`, `Video`, `TranscriptRow`, `ReportRow`, `UserReport`:
+  - constraint naming convention for Alembic;
+  - `BIGINT` keys (`INTEGER` on SQLite, for auto-increment);
+  - `DATETIME(6)` on MySQL, so history entries in the same second keep their order;
+  - `ON DELETE CASCADE` from users to sessions and history.
+- New `sessions` table (SHA-256 of the token); `analysis_jobs` postponed to Phase 6.
+- `app/db/database.py`: engine (`pool_pre_ping` on MySQL, `StaticPool` and foreign keys on SQLite) and `transaction()`.
+- Alembic: `alembic.ini`, `app/db/migrations/env.py` (URL from `DATABASE_URL`, `compare_type`, logging configurable for tests).
+- Generated `20261215_386a8b08dd4e_initial_schema.py` with `--autogenerate` on the empty MySQL and reviewed it.
+- Bug in the generated `downgrade`: MySQL refused to drop an index used by a foreign key (error 1553) and, with non-transactional DDL, left the schema half-dropped. Rewritten to drop only the tables, in reverse order. Reset the empty development schema and checked `upgrade → downgrade → upgrade` and `alembic check`: clean.
+
+**Repository layer and flow (5.4, 5.5)**
+
+- `app/db/stores.py`: `StoredReport(id, report)` returned by `ReportStore.get`; new `HistoryStore` interface and `InMemoryHistoryStore`.
+- `app/db/repositories.py`:
+  - `SqlTranscriptStore` (creates the video row if missing), `SqlReportStore` (updates the video metadata, retries on a concurrent insert), `SqlHistoryStore` (one entry per user-report, a new request updates the date);
+  - `HistoryRepository`: list (most recent first, title search with literal `%` and `_`), `get_report` only from the user's own history, `remove` without deleting the cached report;
+  - `UserRepository`: users, sessions (expired ones deleted at login).
+- `app/core/nodes.py`: `CheckCache` also writes `report_id`; `SaveReport` takes a `HistoryStore`, adds the entry for new and cached reports, writes `in_history`; if the history fails, the report is returned anyway.
+- `app/core/flow.py`: `create_flow(history_store=...)`.
+- `app/services/backend.py`: MySQL if `DATABASE_URL` is set, otherwise file stores; one engine per URL.
+- `app/services/analysis.py`: `user_id`, `backend` and `history_store` parameters; `AnalysisResult.in_history`.
+
+**Accounts and CLI (5.6, 5.7)**
+
+- `app/services/accounts.py`: `register`, `login`, `current_user`, `logout`:
+  - email normalized and validated, password 8-128 characters;
+  - Argon2id, rehash at login if the parameters are old;
+  - same error and same time for unknown email and wrong password;
+  - random token, only its SHA-256 in the database.
+- `app/cli/main.py`: new commands `register`, `login`, `logout`, `whoami`, `history [--search] [--limit]`, `show <id>`, `forget <id>`:
+  - password with `getpass` (with confirmation on `register`) or `--password-stdin`;
+  - token in `data/cli_session.json`, created with permissions `600`;
+  - `analyze` tied to the logged-in user; checks the database before the flow, so a database that is down costs no LLM call;
+  - clear messages when MySQL is not configured or not reachable;
+  - output file names always `<video>_<lang>_<prompt>`, also with database ids.
+
+**Tests**
+
+- `tests/conftest.py`: `db` fixture on in-memory SQLite and, if `TEST_DATABASE_URL` is set and reachable, on MySQL with the schema from the Alembic migration (refuses databases not ending in `_test`); loads `.env`.
+- `tests/test_db.py`: 13 tests (transcripts, cache key, report update, statistics columns, history order, search, permissions, removal, cascade, unique email, sessions).
+- `tests/test_accounts.py`: 17 tests (normalization, invalid emails and passwords, duplicates, hash in the database, identical login errors, logout, expiry, rehash).
+- `tests/test_cli.py`: 9 tests, the first one is the exit criterion (`analyze` → `history` → `show` with no new YouTube or LLM calls); second user from the cache, anonymous analysis, session file `600`, commands without login, wrong password, search and `forget`, no database, database down without LLM calls.
+- `tests/test_flow.py`: 3 history tests on the flow.
+- Fixed two of my test mistakes: `%` search expectation, MySQL tests skipped because `.env` was not loaded.
+- Total: 141 tests green in about 2.3 s (MySQL included); `ruff check` and `ruff format` clean.
+- Manual CLI run on the development MySQL (`register`, `login`, `whoami`, `history`, `show`, `logout`): expected messages, no sessions left; test user deleted.
+
+**Documentation**
+
+- New `docs/phases/05-mysql-accounts.md`: checklist, 13 decisions, problems, draft of "What I learned", commands and checks.
+- `docs/architecture.md`: final schema with `sessions`, notes on transcripts and dates, updated folder structure.
+- `docs/design.md`: `DATABASE_URL` and `SESSION_DAYS` parameters, new section 9 "Differences between design and implementation (Phase 5)".
+- `docs/complete-roadmap.md`: 5.1-5.7 checked, status note.
+- `README.md`: Phase 5 status, quick start with Docker and Alembic, repository layout.
+- `README.md`: new section "Querying the database":
+  - MySQL shell in the container, with the credentials taken from the container environment;
+  - sample queries (tables, columns, videos, reports, history per user);
+  - connection settings for graphical clients.
+- Ran the sample queries on the development MySQL: no errors, no rows because the tables are empty.
+
+**Database documentation (before Phase 6)**
+
+- New `docs/database.md`:
+  - overview: MySQL 8.4.13, InnoDB, `utf8mb4`, the `yve` and `yve_test` databases, Alembic revision;
+  - conceptual ER schema in Chen notation (Mermaid) with (min,max) cardinalities, plus entity and relationship tables and the business rules enforced by the code;
+  - logical schema in relational notation and in a Mermaid diagram with the real MySQL types;
+  - column details for every table, indexes, referential actions, and which code writes each table;
+  - the first 5 rows of every table and a full `report` JSON value;
+  - planned changes (`analysis_jobs`, YouTube Data API).
+- New `experiments/sample_db.py`:
+  - `seed` rebuilds `yve_test` with Alembic and fills it with sample data through the app's repositories and account service. It makes no YouTube or LLM calls, never writes to `yve`, and refuses any database that does not end in `_test`. Sample data: 3 users, 4 sessions, 6 videos, 6 transcripts, 8 reports, 9 history entries;
+  - `snapshot` prints the first 5 rows of every table as Markdown (read only, `--url` for the real database).
+- Took the actual DDL from `SHOW CREATE TABLE`. Found that `docs/architecture.md` listed `published_at` as `datetime`; it is `varchar(32)`, now fixed. Added a link to `database.md` there and in `README.md`.
+- Checks: 141 green tests, Ruff clean, all relative links and anchors valid. Reseeded `yve_test` after the tests, because the MySQL test fixture resets it.
+
+**Left to the author**
+
+- When YouTube unblocks the IP: `analyze` of a real video while logged in, then `history` and `show <id>` (exit criterion with a real video), together with the checks of Phases 3 and 4.
+- Review "What I learned" in `docs/phases/05-mysql-accounts.md`.
+- Commit and tag `v0.5`.
+- MySQL keeps running in Docker (`docker compose stop db` to stop it; data stay in the volume).

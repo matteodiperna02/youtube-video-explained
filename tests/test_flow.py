@@ -249,3 +249,65 @@ def test_summary_missing_a_part_is_retried(stores, tmp_path, fake_youtube, fake_
     result = run(stores, tmp_path, **LONG)
     assert llm.calls == 2  # combine asked again
     assert len(result.report["summary"]["sections"]) == 6
+
+
+# --- Phase 5: history ---------------------------------------------------------
+
+
+def run_as(user_id, stores, history, tmp_path, **kw):
+    report_store, transcript_store = stores
+    return analyze(
+        URL,
+        "it",
+        "md",
+        user_id=user_id,
+        settings=settings(tmp_path),
+        report_store=report_store,
+        transcript_store=transcript_store,
+        history_store=history,
+        retry_wait=0,
+    )
+
+
+def test_new_and_cached_reports_go_to_the_users_history(stores, tmp_path, fake_youtube, fake_llm):
+    from app.db.stores import InMemoryHistoryStore
+
+    fake_youtube()
+    llm = fake_llm()
+    history = InMemoryHistoryStore()
+
+    first = run_as(1, stores, history, tmp_path)
+    second = run_as(2, stores, history, tmp_path)  # same video, another user: from the cache
+
+    assert first.in_history and second.in_history
+    assert second.from_cache and second.report_id == first.report_id
+    assert history.entries == [(1, first.report_id), (2, first.report_id)]
+    assert llm.calls == 1
+
+
+def test_anonymous_request_has_no_history(stores, tmp_path, fake_youtube, fake_llm):
+    from app.db.stores import InMemoryHistoryStore
+
+    fake_youtube()
+    fake_llm()
+    history = InMemoryHistoryStore()
+
+    result = run_as(None, stores, history, tmp_path)
+
+    assert not result.in_history
+    assert history.entries == []
+
+
+def test_history_failure_still_returns_the_report(stores, tmp_path, fake_youtube, fake_llm):
+    class BrokenHistory:
+        def add(self, user_id, report_id):
+            raise RuntimeError("database down")
+
+    fake_youtube()
+    fake_llm()
+
+    result = run_as(1, stores, BrokenHistory(), tmp_path)
+
+    assert not result.in_history
+    assert result.output.startswith("# Test video")
+    assert result.report_id  # the report itself was saved before the failure

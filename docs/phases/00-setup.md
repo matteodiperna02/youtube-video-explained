@@ -1,117 +1,117 @@
-# Fase 0: Preparazione e studio di PocketFlow
+# Phase 0: Setup and PocketFlow study
 
-**Stato: completata.** Tag git: `v0.0`.
+**Status: done.** Git tag: `v0.0`.
 
-## 1. Obiettivo
+## 1. Goal
 
-Far girare il tutorial originale in locale, capire le astrazioni di PocketFlow e preparare la repo per le fasi successive.
+Run the original tutorial locally, understand PocketFlow's abstractions and prepare the repo for the next phases.
 
 ## 2. Checklist
 
-- [x] 0.1 Leggere il codice di PocketFlow (`pocketflow/__init__.py`, 99 righe) e la [documentazione](https://the-pocket.github.io/PocketFlow/): Node, Flow, shared store, Batch, Async. Appunti nella sezione 5.
-- [x] 0.2 Clonare il tutorial, aggiornare `youtube_processor.py` alla nuova API di `youtube-transcript-api` e farlo girare su 2-3 video. Utility provata su 5 video, flow completo su 3 (sezione 6).
-- [x] 0.3 Mini-esercizio: [`experiments/branching_flow.py`](../../experiments/branching_flow.py), con test in [`tests/test_branching_flow.py`](../../tests/test_branching_flow.py).
-- [x] 0.4 Repo: README, licenza MIT, `.gitignore`, `.env.example`, struttura delle cartelle, ambiente virtuale (`uv`, Python 3.12).
-- [x] 0.5 Provider LLM: OpenAI, modello `gpt-5.4-mini`; chiamata di prova riuscita con [`app/utils/call_llm.py`](../../app/utils/call_llm.py).
+- [x] 0.1 Read the PocketFlow code (`pocketflow/__init__.py`, 99 lines) and the [documentation](https://the-pocket.github.io/PocketFlow/): Node, Flow, shared store, Batch, Async. Notes in section 5.
+- [x] 0.2 Clone the tutorial, update `youtube_processor.py` to the new `youtube-transcript-api` API and run it on 2-3 videos. Utility tried on 5 videos, full flow on 3 (section 6).
+- [x] 0.3 Mini-exercise: [`experiments/branching_flow.py`](../../experiments/branching_flow.py), with tests in [`tests/test_branching_flow.py`](../../tests/test_branching_flow.py).
+- [x] 0.4 Repo: README, MIT license, `.gitignore`, `.env.example`, folder structure, virtual environment (`uv`, Python 3.12).
+- [x] 0.5 LLM provider: OpenAI, model `gpt-5.4-mini`; test call succeeded with [`app/utils/call_llm.py`](../../app/utils/call_llm.py).
 
-Criterio di uscita: il tutorial originale gira in locale e sai spiegare il ciclo `prep → exec → post`.
+Exit criterion: the original tutorial runs locally and you can explain the `prep → exec → post` cycle.
 
-## 3. Decisioni prese
+## 3. Decisions made
 
-| Decisione | Alternativa scartata | Motivo |
+| Decision | Discarded alternative | Reason |
 | --- | --- | --- |
-| `uv` per Python 3.12, ambiente e dipendenze (`pyproject.toml` + `uv.lock`) | `venv` + `pip` + `requirements.txt` | Il Python di sistema è 3.9; `uv` installa 3.12 e blocca le versioni in un lockfile |
-| Tutorial e sorgente di PocketFlow in `reference/`, fuori da git; le modifiche al tutorial salvate in [`experiments/tutorial-phase0.patch`](../../experiments/tutorial-phase0.patch) | Fork del tutorial dentro la repo | Materiale di studio, non codice del progetto; la repo resta pulita ma le modifiche sono riproducibili |
-| Titolo da oEmbed (`youtube.com/oembed`) | Scraping del tag `<title>` | Endpoint pubblico, JSON stabile, niente BeautifulSoup. La descrizione non c'è: arriverà con la YouTube Data API o `yt-dlp` (Fase 3) |
-| Transcript: prima `en`/`it`, poi qualsiasi lingua disponibile | Solo inglese | I video italiani non fallirebbero più |
-| LLM: OpenAI con la Responses API (SDK `openai`) | Claude (SDK `anthropic`), Anthropic su Vertex come nel tutorial | Scelta dell'autore: chiave OpenAI già disponibile; basta una API key, niente progetto Google Cloud |
-| Modello di default `gpt-5.4-mini`, effort di ragionamento `low` | `gpt-5.5` o altri modelli più grandi | Economico e veloce, sufficiente per riassunti; si cambia da `.env` (`LLM_MODEL`, `LLM_REASONING_EFFORT`) senza toccare i nodi |
-| `call_llm` solleva `LLMError` se la risposta è incompleta o vuota | Restituire testo parziale | Così i retry di PocketFlow (`max_retries`) scattano davvero |
+| `uv` for Python 3.12, environment and dependencies (`pyproject.toml` + `uv.lock`) | `venv` + `pip` + `requirements.txt` | System Python is 3.9; `uv` installs 3.12 and pins versions in a lockfile |
+| Tutorial and PocketFlow source in `reference/`, outside git; changes to the tutorial saved in [`experiments/tutorial-phase0.patch`](../../experiments/tutorial-phase0.patch) | Fork of the tutorial inside the repo | Study material, not project code; the repo stays clean but the changes are reproducible |
+| Title from oEmbed (`youtube.com/oembed`) | Scraping the `<title>` tag | Public endpoint, stable JSON, no BeautifulSoup. There is no description: it will come with the YouTube Data API or `yt-dlp` (Phase 3) |
+| Transcript: `en`/`it` first, then any available language | English only | Italian videos no longer fail |
+| LLM: OpenAI with the Responses API (`openai` SDK) | Claude (`anthropic` SDK), Anthropic on Vertex as in the tutorial | Author's choice: an OpenAI key was already available; an API key is enough, no Google Cloud project |
+| Default model `gpt-5.4-mini`, reasoning effort `low` | `gpt-5.5` or other larger models | Cheap and fast, enough for summaries; can be changed from `.env` (`LLM_MODEL`, `LLM_REASONING_EFFORT`) without touching the nodes |
+| `call_llm` raises `LLMError` if the response is incomplete or empty | Returning partial text | This way PocketFlow's retries (`max_retries`) actually kick in |
 
-## 4. Problemi incontrati
+## 4. Problems found
 
-- **`YouTubeTranscriptApi.get_transcript()` non esiste più** (rimossa nella 1.0, installata la 1.2.6). Ora si crea un'istanza e si chiama `fetch(video_id, languages=...)`, che restituisce un `FetchedTranscript` iterabile di snippet con `.text`, `.start`, `.duration`. Per i video senza la lingua richiesta: `api.list(video_id)` e poi `transcript.fetch()`.
-- **Transcript molto lunghi**: il podcast di Lex Fridman (#459) produce circa 320.000 caratteri, circa 80.000 token. Nel tutorial il transcript intero va in ogni chiamata (1 + 5 per gli argomenti): costa e rende il riassunto meno preciso. Il chunking della Fase 4 serve.
-- **`max_tokens=1024` nel tutorial**: con i modelli che ragionano prima di rispondere, il ragionamento consuma parte del limite ed è facile troncare l'output. In `call_llm` il default è `max_output_tokens=16000`.
-- **Chiave nel posto sbagliato**: la chiave OpenAI era stata messa in `ANTHROPIC_API_KEY` (dal vecchio `.env.example`). Rinominata in `OPENAI_API_KEY`, che è la variabile letta da `OpenAI()`.
+- **`YouTubeTranscriptApi.get_transcript()` no longer exists** (removed in 1.0; 1.2.6 is installed). Now you create an instance and call `fetch(video_id, languages=...)`, which returns an iterable `FetchedTranscript` of snippets with `.text`, `.start`, `.duration`. For videos without the requested language: `api.list(video_id)` and then `transcript.fetch()`.
+- **Very long transcripts**: the Lex Fridman podcast (#459) produces about 320,000 characters, about 80,000 tokens. In the tutorial the whole transcript goes into every call (1 + 5 for the topics): it is expensive and makes the summary less precise. Phase 4 chunking is needed.
+- **`max_tokens=1024` in the tutorial**: with models that reason before answering, the reasoning uses up part of the limit and the output is easily truncated. In `call_llm` the default is `max_output_tokens=16000`.
+- **Key in the wrong place**: the OpenAI key had been put in `ANTHROPIC_API_KEY` (from the old `.env.example`). Renamed to `OPENAI_API_KEY`, the variable read by `OpenAI()`.
 
-## 5. Appunti su PocketFlow (0.1)
+## 5. Notes on PocketFlow (0.1)
 
-Tutto il framework sta in [`pocketflow/__init__.py`](https://github.com/The-Pocket/PocketFlow/blob/main/pocketflow/__init__.py). Le idee principali:
+The whole framework is in [`pocketflow/__init__.py`](https://github.com/The-Pocket/PocketFlow/blob/main/pocketflow/__init__.py). The main ideas:
 
-**Il ciclo di un nodo.** `BaseNode._run(shared)` fa esattamente:
+**A node's cycle.** `BaseNode._run(shared)` does exactly:
 
 ```python
-p = self.prep(shared)  # legge dallo shared store
-e = self._exec(p)  # lavoro "puro": LLM, rete, calcolo
-return self.post(shared, p, e)  # scrive nello shared store e restituisce l'azione
+p = self.prep(shared)  # reads from the shared store
+e = self._exec(p)  # "pure" work: LLM, network, computation
+return self.post(shared, p, e)  # writes to the shared store and returns the action
 ```
 
-- `prep` e `post` sono gli unici che toccano `shared`; `exec` riceve solo ciò che `prep` gli passa. Questo rende `exec` facile da testare e da ritentare.
-- Il valore restituito da `post` è l'**azione**. `None` vale `"default"`.
+- `prep` and `post` are the only ones that touch `shared`; `exec` only receives what `prep` passes to it. This makes `exec` easy to test and to retry.
+- The value returned by `post` is the **action**. `None` means `"default"`.
 
-**Retry.** `Node(max_retries=3, wait=10)`: `_exec` richiama `exec` finché non riesce; all'ultimo tentativo fallito chiama `exec_fallback(prep_res, exc)`, che di default rilancia l'eccezione. Il numero del tentativo corrente è in `self.cur_retry`. Solo `exec` viene ritentato, non `prep` né `post`.
+**Retries.** `Node(max_retries=3, wait=10)`: `_exec` calls `exec` again until it succeeds; after the last failed attempt it calls `exec_fallback(prep_res, exc)`, which re-raises the exception by default. The current attempt number is in `self.cur_retry`. Only `exec` is retried, not `prep` or `post`.
 
-**Collegare i nodi.**
+**Connecting nodes.**
 
-- `a >> b` equivale a `a.next(b, "default")`.
-- `a - "azione" >> b` collega `b` solo quando `a.post` restituisce `"azione"`.
-- I successori stanno in un dizionario `{azione: nodo}`: se l'azione restituita non c'è, il flow finisce (con un warning se il nodo aveva altri successori).
+- `a >> b` is the same as `a.next(b, "default")`.
+- `a - "action" >> b` connects `b` only when `a.post` returns `"action"`.
+- Successors live in a `{action: node}` dictionary: if the returned action is not there, the flow ends (with a warning if the node had other successors).
 
-**Flow.** Un `Flow` è anch'esso un nodo: il suo `_orch` parte da `start_node`, esegue il nodo, legge l'azione e passa al successore, finché ce n'è uno. Ogni nodo viene **copiato** (`copy.copy`) prima di girare, quindi gli attributi impostati su `self` durante l'esecuzione non sopravvivono tra un'esecuzione e l'altra. Poiché un Flow è un nodo, si possono annidare flow dentro flow.
+**Flow.** A `Flow` is itself a node: its `_orch` starts from `start_node`, runs the node, reads the action and moves to the successor, as long as there is one. Each node is **copied** (`copy.copy`) before running, so attributes set on `self` during execution do not survive from one run to the next. Since a Flow is a node, flows can be nested inside flows.
 
-**Shared store e params.** `shared` è un dizionario condiviso da tutti i nodi: è il contratto dati del sistema (nella Fase 2 va documentato chiave per chiave). I `params` sono invece parametri per nodo, passati dal Flow padre; servono soprattutto ai `BatchFlow`.
+**Shared store and params.** `shared` is a dictionary shared by all nodes: it is the system's data contract (in Phase 2 it must be documented key by key). `params` are per-node parameters passed by the parent Flow; they are mostly useful for `BatchFlow`.
 
 **Batch.**
 
-- `BatchNode`: `prep` restituisce una lista; `exec` viene chiamato una volta per elemento (ognuno con i suoi retry); `post` riceve la lista dei risultati. È la parte "Map" del Map-Reduce che useremo per i blocchi di transcript.
-- `BatchFlow`: `prep` restituisce una lista di dizionari di `params`; l'intero sotto-flow gira una volta per ciascuno.
+- `BatchNode`: `prep` returns a list; `exec` is called once per item (each with its own retries); `post` receives the list of results. It is the "Map" part of the Map-Reduce we will use for the transcript chunks.
+- `BatchFlow`: `prep` returns a list of `params` dictionaries; the whole sub-flow runs once for each.
 
-**Async.** `AsyncNode` usa `prep_async`/`exec_async`/`post_async` e va eseguito in un `AsyncFlow`. `AsyncParallelBatchNode` lancia gli `exec_async` di tutti gli elementi con `asyncio.gather`: è quello che servirà per riassumere i blocchi in parallelo (Fase 4.2).
+**Async.** `AsyncNode` uses `prep_async`/`exec_async`/`post_async` and must run inside an `AsyncFlow`. `AsyncParallelBatchNode` launches the `exec_async` of all items with `asyncio.gather`: it is what we will need to summarize chunks in parallel (Phase 4.2).
 
-**Il tutorial in una riga.** `ProcessYouTubeURL >> ExtractTopicsAndQuestions >> ProcessContent (BatchNode, un elemento per argomento) >> GenerateHTML`, tutti con `max_retries=2, wait=10`; l'output YAML dell'LLM viene estratto dal blocco ```` ```yaml ```` e caricato con `yaml.safe_load`.
+**The tutorial in one line.** `ProcessYouTubeURL >> ExtractTopicsAndQuestions >> ProcessContent (BatchNode, one item per topic) >> GenerateHTML`, all with `max_retries=2, wait=10`; the LLM's YAML output is extracted from the ```` ```yaml ```` block and loaded with `yaml.safe_load`.
 
-### Cosa ho imparato
+### What I learned
 
-_Bozza da rivedere e riscrivere con parole tue._
+_Draft to review and rewrite in your own words._
 
-- Un nodo PocketFlow separa la lettura (`prep`), il lavoro (`exec`) e la scrittura (`post`). Tenere `exec` senza accesso allo shared store lo rende testabile da solo e sicuro da ritentare.
-- Il controllo del flusso non sta nel Flow ma nei nodi: è `post` a scegliere il ramo, restituendo un'azione. Un ramo non previsto termina il flow senza errori, quindi conviene coprire tutte le azioni con dei test.
-- I retry valgono solo per `exec`. Perché funzionino, le funzioni chiamate da `exec` devono sollevare un'eccezione quando falliscono, non restituire un valore "di errore": per questo `call_llm` solleva `LLMError`.
-- Il tutorial manda il transcript intero in ogni chiamata LLM. Va bene per video di 15-20 minuti (circa 25 secondi e 6 chiamate per video), non per un podcast di 3 ore: serve il Map-Reduce con `BatchNode`.
-- Le librerie che usano servizi esterni cambiano in fretta (`youtube-transcript-api` 1.0 ha rotto il tutorial): versioni bloccate nel lockfile e una utility isolata limitano i danni.
+- A PocketFlow node separates reading (`prep`), work (`exec`) and writing (`post`). Keeping `exec` without access to the shared store makes it testable on its own and safe to retry.
+- Flow control does not live in the Flow but in the nodes: `post` chooses the branch by returning an action. An unexpected branch ends the flow without errors, so it is worth covering all actions with tests.
+- Retries only apply to `exec`. For them to work, the functions called by `exec` must raise an exception when they fail, not return an "error" value: that is why `call_llm` raises `LLMError`.
+- The tutorial sends the whole transcript in every LLM call. That is fine for 15-20 minute videos (about 25 seconds and 6 calls per video), not for a 3-hour podcast: Map-Reduce with `BatchNode` is needed.
+- Libraries that use external services change fast (`youtube-transcript-api` 1.0 broke the tutorial): versions pinned in the lockfile and an isolated utility limit the damage.
 
-## 6. Come provare
+## 6. How to try it
 
 ```bash
 uv sync
-cp .env.example .env                                       # poi inserisci OPENAI_API_KEY
-uv run pytest                                              # 5 test dell'esercizio 0.3
+cp .env.example .env                                       # then set OPENAI_API_KEY
+uv run pytest                                              # 5 tests of exercise 0.3
 uv run python experiments/branching_flow.py "https://youtu.be/dQw4w9WgXcQ"
-uv run python experiments/branching_flow.py "non-un-url"   # ramo "invalid"
-uv run python -m app.utils.call_llm                        # 0.5: chiamata di prova
+uv run python experiments/branching_flow.py "not-a-url"    # "invalid" branch
+uv run python -m app.utils.call_llm                        # 0.5: test call
 
-# 0.2: tutorial con le modifiche della Fase 0
+# 0.2: tutorial with the Phase 0 changes
 git clone https://github.com/The-Pocket/PocketFlow-Tutorial-Youtube-Made-Simple reference/tutorial
 git -C reference/tutorial apply ../../experiments/tutorial-phase0.patch
 cd reference/tutorial
 uv run --project ../.. python utils/youtube_processor.py "https://www.youtube.com/watch?v=kCc8FmEb1nY"
-uv run --project ../.. python main.py --url "https://www.youtube.com/watch?v=aircAruvnKk"   # crea output.html
+uv run --project ../.. python main.py --url "https://www.youtube.com/watch?v=aircAruvnKk"   # creates output.html
 ```
 
-Utility YouTube (0.2), solo metadati e transcript:
+YouTube utility (0.2), metadata and transcript only:
 
-| Video | Lingua | Caratteri del transcript |
+| Video | Language | Transcript characters |
 | --- | --- | --- |
-| Lex Fridman Podcast #459 (DeepSeek, China, OpenAI...) | en | 320.843 |
-| Andrej Karpathy, "Let's build GPT: from scratch" | en | 110.755 |
-| 3Blue1Brown, "But what is a neural network?" | en | 18.430 |
-| Simon Sinek, "How Great Leaders Inspire Action" (TED) | en | 16.778 |
-| Rick Astley, "Never Gonna Give You Up" | en | 2.089 |
+| Lex Fridman Podcast #459 (DeepSeek, China, OpenAI...) | en | 320,843 |
+| Andrej Karpathy, "Let's build GPT: from scratch" | en | 110,755 |
+| 3Blue1Brown, "But what is a neural network?" | en | 18,430 |
+| Simon Sinek, "How Great Leaders Inspire Action" (TED) | en | 16,778 |
+| Rick Astley, "Never Gonna Give You Up" | en | 2,089 |
 
-Flow completo del tutorial con `gpt-5.4-mini` (5 argomenti e 15 domande per video, HTML generato senza errori):
+Full tutorial flow with `gpt-5.4-mini` (5 topics and 15 questions per video, HTML generated without errors):
 
-| Video | Tempo totale |
+| Video | Total time |
 | --- | --- |
 | Rick Astley, "Never Gonna Give You Up" | 26 s |
 | 3Blue1Brown, "But what is a neural network?" | 24 s |

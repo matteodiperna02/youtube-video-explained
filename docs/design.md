@@ -1,26 +1,26 @@
 # Design doc: YouTube-video-explained
 
-Struttura secondo la guida ["Agentic Coding"](https://the-pocket.github.io/PocketFlow/guide.html) di PocketFlow: requisiti, flow, utility, dati, nodi. Scritto nella Fase 2, prima del codice applicativo. L'architettura a strati e lo schema del database sono in [architecture.md](architecture.md).
+Structured according to PocketFlow's ["Agentic Coding"](https://the-pocket.github.io/PocketFlow/guide.html) guide: requirements, flow, utilities, data, nodes. Written in Phase 2, before the application code. The layered architecture and the database schema are in [architecture.md](architecture.md).
 
-## 1. Requisiti
+## 1. Requirements
 
-Dettaglio completo in [phases/01-analisi.md](phases/01-analisi.md). In sintesi:
+Full detail in [phases/01-analysis.md](phases/01-analysis.md). In short:
 
-- **Input**: URL di un video YouTube (watch, youtu.be, shorts, live, embed, anche da mobile) e lingua del riassunto, `it` (default) o `en`.
-- **Output**: un report JSON canonico con metadati del video (titolo, canale, durata, data, descrizione, thumbnail) e riassunto (sintesi, punti chiave, sezioni con timestamp reali, conclusioni), reso in Markdown o HTML.
-- **Vincoli**:
-  - video fino a 3 ore;
-  - al massimo $0,10 e 3 minuti per un video di 3 ore, e al massimo 60 secondi per un video di 20 minuti;
-  - una sola richiesta di transcript a YouTube per video, poi il transcript si salva (RNF-11);
-  - output interamente nella lingua scelta (RNF-12).
-- **Cache**: un report è identificato da `(video_id, lingua, versione del prompt)` e non si rielabora.
-- **Errori**: ogni caso limite produce un messaggio comprensibile, mai un traceback.
+- **Input**: the URL of a YouTube video (watch, youtu.be, shorts, live, embed, mobile included) and the summary language, `it` (default) or `en`.
+- **Output**: a canonical JSON report with the video metadata (title, channel, duration, date, description, thumbnail) and the summary (overview, key points, sections with real timestamps, conclusions), rendered as Markdown or HTML.
+- **Constraints**:
+  - videos up to 3 hours;
+  - at most $0.10 and 3 minutes for a 3-hour video, and at most 60 seconds for a 20-minute video;
+  - a single transcript request to YouTube per video, after which the transcript is saved (RNF-11);
+  - output entirely in the chosen language (RNF-12).
+- **Cache**: a report is identified by `(video_id, language, prompt version)` and is not processed again.
+- **Errors**: every edge case produces an understandable message, never a traceback.
 
-**Perché un flow e non un agente.** I passi sono sempre gli stessi e in ordine noto, quindi un flow deterministico è più economico, prevedibile e testabile di un agente che decide da solo. L'LLM serve solo a riassumere.
+**Why a flow and not an agent.** The steps are always the same and in a known order, so a deterministic flow is cheaper, more predictable and more testable than an agent that decides on its own. The LLM is only used to summarize.
 
 ## 2. Flow
 
-### 2.1 Diagramma
+### 2.1 Diagram
 
 ```mermaid
 flowchart TD
@@ -33,7 +33,7 @@ flowchart TD
     chunk -- multi --> map
 
     subgraph map [Map-Reduce]
-        chunks["SummarizeChunks<br/>(BatchNode, poi AsyncParallelBatchNode)"] --> combine[CombineSummary]
+        chunks["SummarizeChunks<br/>(BatchNode, then AsyncParallelBatchNode)"] --> combine[CombineSummary]
     end
 
     whole --> build[BuildReport]
@@ -42,76 +42,76 @@ flowchart TD
     save --> render[RenderReport]
 ```
 
-Le azioni restituite da `post` decidono i rami:
+The actions returned by `post` decide the branches:
 
-- `CheckCache` restituisce `cached` se il report esiste già (nessuna chiamata a YouTube né all'LLM), altrimenti `new`.
-- `ChunkTranscript` restituisce `single` se il transcript sta in un solo blocco (video fino a circa 28 minuti con i parametri di default), altrimenti `multi`.
+- `CheckCache` returns `cached` if the report already exists (no calls to YouTube or the LLM), otherwise `new`.
+- `ChunkTranscript` returns `single` if the transcript fits in a single chunk (videos up to about 28 minutes with the default parameters), otherwise `multi`.
 
-Tutti gli altri passaggi usano l'azione `default`. Gli errori definitivi non sono rami del flow, ma eccezioni (sezione 6).
+All other steps use the `default` action. Definitive errors are not flow branches but exceptions (section 6).
 
-### 2.2 Differenze rispetto alla roadmap
+### 2.2 Differences from the roadmap
 
-La roadmap (punto 2.2) proponeva `ValidateURL → FetchMetadata → FetchTranscript → ChunkTranscript → SummarizeChunks → CombineSummary → RenderReport` con un ramo `cached`. Le modifiche:
+The roadmap (item 2.2) proposed `ValidateURL → FetchMetadata → FetchTranscript → ChunkTranscript → SummarizeChunks → CombineSummary → RenderReport` with a `cached` branch. The changes:
 
-| Modifica | Motivo |
+| Change | Reason |
 | --- | --- |
-| `CheckCache` subito dopo `ValidateURL`, prima dei metadati | Un report in cache non deve costare né richieste a YouTube (RNF-11) né tempo (RNF-2: ≤ 1 s). |
-| Ramo `single` con `SummarizeWhole` | Con `gpt-5.4-mini` un video breve sta in un'unica chiamata: il Map-Reduce aggiungerebbe una seconda chiamata inutile. È anche il nodo "Summarize semplice" della Fase 3.4: la Fase 3 implementa solo questo ramo, la Fase 4 aggiunge `multi`. |
-| `BuildReport` separato da `RenderReport` | Il JSON canonico si costruisce una volta e si salva; Markdown e HTML si generano dal JSON, anche per i report in cache. |
-| `SaveReport` presente fin dal design | Nella Fase 3 salva su file, nella Fase 5 su MySQL: il flow non cambia, cambia lo store passato al nodo. |
+| `CheckCache` right after `ValidateURL`, before the metadata | A cached report must cost neither requests to YouTube (RNF-11) nor time (RNF-2: ≤ 1 s). |
+| `single` branch with `SummarizeWhole` | With `gpt-5.4-mini` a short video fits in a single call: Map-Reduce would add a useless second call. It is also the "simple Summarize" node of Phase 3.4: Phase 3 implements only this branch, Phase 4 adds `multi`. |
+| `BuildReport` separate from `RenderReport` | The canonical JSON is built once and saved; Markdown and HTML are generated from the JSON, cached reports included. |
+| `SaveReport` present from the design onward | In Phase 3 it saves to files, in Phase 5 to MySQL: the flow does not change, only the store passed to the node. |
 
-### 2.3 Cosa si implementa in quale fase
+### 2.3 What gets implemented in which phase
 
-| Fase | Nodi e rami |
+| Phase | Nodes and branches |
 | --- | --- |
-| 3 | `ValidateURL`, `CheckCache` e `SaveReport` con store su file JSON, `FetchMetadata`, `FetchTranscript`, `ChunkTranscript` (restituisce sempre `single`), `SummarizeWhole`, `BuildReport`, `RenderReport` |
-| 4 | Ramo `multi`: `ChunkTranscript` completo, `SummarizeChunks` (prima `BatchNode`, poi `AsyncParallelBatchNode`), `CombineSummary`; validazione e retry dell'output |
-| 5 | Store MySQL al posto di quello su file; `SaveReport` registra anche lo storico dell'utente |
-| 6 | Il flow gira in un job in background, avviato dall'API |
+| 3 | `ValidateURL`, `CheckCache` and `SaveReport` with a JSON file store, `FetchMetadata`, `FetchTranscript`, `ChunkTranscript` (always returns `single`), `SummarizeWhole`, `BuildReport`, `RenderReport` |
+| 4 | `multi` branch: full `ChunkTranscript`, `SummarizeChunks` (first `BatchNode`, then `AsyncParallelBatchNode`), `CombineSummary`; output validation and retries |
+| 5 | MySQL store instead of the file store; `SaveReport` also records the user's history |
+| 6 | The flow runs in a background job, started by the API |
 
-## 3. Utility
+## 3. Utilities
 
-Funzioni esterne al framework, ognuna con un compito e testabile da sola. I nodi le chiamano solo da `exec`, tranne gli store, che si leggono in `prep` e si scrivono in `post`.
+Functions outside the framework, each with one job and testable on its own. Nodes call them only from `exec`, except the stores, which are read in `prep` and written in `post`.
 
-| Utility | File | Input → output | Perché |
+| Utility | File | Input → output | Why |
 | --- | --- | --- | --- |
-| `call_llm(prompt, system=None)` | `app/utils/call_llm.py` (esiste) | testo → testo | Chiamata semplice, test manuali |
-| `call_llm_structured(prompt, schema, system=None)` | `app/utils/call_llm.py` | testo + modello Pydantic → `(oggetto validato, Usage)` | Output strutturato con `responses.parse(text_format=...)`: niente parsing di YAML. Restituisce token e costo per i metadati del report (RNF-3) |
-| `parse_video_url(url)` | `app/utils/youtube.py` | URL → `video_id` | Controlla dominio e ID (RF-1, RF-2, RF-3). Solleva `InvalidURL` o `UnsupportedURL` |
-| `get_video_metadata(video_id)` | `app/utils/youtube.py` | `video_id` → `VideoInfo` | YouTube Data API v3, `videos.list` con `snippet`, `contentDetails`, `status`. Una sola chiamata dà descrizione, durata, canale, data, stato live e restrizioni di età: i controlli avvengono **prima** di chiedere il transcript |
-| `fetch_transcript(video_id, preferred=("it", "en"))` | `app/utils/youtube.py` | `video_id` → `Transcript` (segmenti con `start`, `duration`, `text`) | `youtube-transcript-api` 1.x. La lingua parlata è quella della traccia generata automaticamente: si prende la traccia manuale in quella lingua, altrimenti quella generata; senza traccia generata, si sceglie per lingua preferita (Fase 4: una traccia manuale in `it` può essere una traduzione della community) |
-| `estimate_tokens(text)` | `app/utils/chunking.py` | testo → int | Stima con 4,8 caratteri per token (misurato nella Fase 1); nessuna dipendenza da tokenizer |
-| `chunk_transcript(segments, max_tokens, overlap_seconds)` | `app/utils/chunking.py` | segmenti → `list[Chunk]` | Divide ai confini dei segmenti, mai a metà frase; ogni blocco conosce i suoi secondi di inizio e fine |
-| `format_for_llm(segments)` | `app/utils/chunking.py` | segmenti → testo con marcatori `[m:ss]` | Inserisce un marcatore circa ogni 30 secondi: il modello cita un marcatore invece di inventare un tempo |
-| `format_timestamp(seconds)` | `app/utils/chunking.py` | int → `"m:ss"` o `"h:mm:ss"` | Il modello aveva scritto `[102:00]`: la formattazione dei tempi la fa il codice |
-| `has_foreign_script(text)` | `app/utils/language.py` | testo → bool | Controllo di RNF-12: trova caratteri cirillici, greci, CJK e simili in un testo che dovrebbe essere in italiano o inglese |
-| `render_report(report, fmt)` | `app/utils/render.py` | report + `md` o `html` → stringa | Template Jinja2, riusati poi dal frontend (Fase 7) |
-| `TranscriptStore`, `ReportStore` | `app/db/stores.py` | interfacce `get`/`save` | Fase 3: file JSON in `data/`; Fase 5: MySQL. I nodi ricevono lo store nel costruttore, così nei test si passa uno store finto |
+| `call_llm(prompt, system=None)` | `app/utils/call_llm.py` (exists) | text → text | Simple call, manual tests |
+| `call_llm_structured(prompt, schema, system=None)` | `app/utils/call_llm.py` | text + Pydantic model → `(validated object, Usage)` | Structured output with `responses.parse(text_format=...)`: no YAML parsing. Returns tokens and cost for the report metadata (RNF-3) |
+| `parse_video_url(url)` | `app/utils/youtube.py` | URL → `video_id` | Checks domain and ID (RF-1, RF-2, RF-3). Raises `InvalidURL` or `UnsupportedURL` |
+| `get_video_metadata(video_id)` | `app/utils/youtube.py` | `video_id` → `VideoInfo` | YouTube Data API v3, `videos.list` with `snippet`, `contentDetails`, `status`. A single call gives description, duration, channel, date, live status and age restrictions: the checks happen **before** asking for the transcript |
+| `fetch_transcript(video_id, preferred=("it", "en"))` | `app/utils/youtube.py` | `video_id` → `Transcript` (segments with `start`, `duration`, `text`) | `youtube-transcript-api` 1.x. The spoken language is the one of the auto-generated track: take the manual track in that language, otherwise the generated one; without a generated track, choose by preferred language (Phase 4: a manual `it` track may be a community translation) |
+| `estimate_tokens(text)` | `app/utils/chunking.py` | text → int | Estimate with 4.8 characters per token (measured in Phase 1); no tokenizer dependency |
+| `chunk_transcript(segments, max_tokens, overlap_seconds)` | `app/utils/chunking.py` | segments → `list[Chunk]` | Splits at segment boundaries, never mid-sentence; each chunk knows its start and end seconds |
+| `format_for_llm(segments)` | `app/utils/chunking.py` | segments → text with `[m:ss]` markers | Inserts a marker about every 30 seconds: the model cites a marker instead of inventing a time |
+| `format_timestamp(seconds)` | `app/utils/chunking.py` | int → `"m:ss"` or `"h:mm:ss"` | The model had written `[102:00]`: the code formats the times |
+| `has_foreign_script(text)` | `app/utils/language.py` | text → bool | RNF-12 check: finds Cyrillic, Greek, CJK and similar characters in a text that should be in Italian or English |
+| `render_report(report, fmt)` | `app/utils/render.py` | report + `md` or `html` → string | Jinja2 templates, later reused by the frontend (Phase 7) |
+| `TranscriptStore`, `ReportStore` | `app/db/stores.py` | `get`/`save` interfaces | Phase 3: JSON files in `data/`; Phase 5: MySQL. Nodes receive the store in the constructor, so tests can pass a fake store |
 
-**Metadati: YouTube Data API v3 invece di `yt-dlp`.** Decisione aperta nella Fase 1, presa qui.
+**Metadata: YouTube Data API v3 instead of `yt-dlp`.** A decision left open in Phase 1, taken here.
 
-> **Punto aperto (Fase 3).** La chiave `YOUTUBE_API_KEY` verrà creata in futuro. Fino ad allora l'app usa solo la modalità ridotta: titolo, canale e thumbnail da oEmbed, durata dal transcript e nessuna descrizione. Il controllo della durata avviene quindi dopo aver scaricato il transcript, non prima. Quando arriverà la chiave basterà aggiungere la Data API in `get_video_metadata`: il flow non cambia.
+> **Open point (Phase 3).** The `YOUTUBE_API_KEY` key will be created later. Until then the app uses only the reduced mode: title, channel and thumbnail from oEmbed, duration from the transcript and no description. The duration check therefore happens after downloading the transcript, not before. When the key arrives, it will be enough to add the Data API to `get_video_metadata`: the flow does not change.
 
 
-| Criterio | YouTube Data API v3 | `yt-dlp` |
+| Criterion | YouTube Data API v3 | `yt-dlp` |
 | --- | --- | --- |
-| Descrizione, durata, canale, data | Sì | Sì |
-| Stato live, restrizioni di età | Sì (`liveBroadcastContent`, `contentRating.ytRating`) | Sì, ma in formati meno stabili |
-| Blocco degli IP cloud | No: è un'API ufficiale con chiave | Sì: fa scraping come il transcript, quindi ha lo stesso rischio della Fase 9 |
-| Costo | Gratis: 10.000 unità al giorno, `videos.list` costa 1 unità | Gratis |
-| Svantaggi | Serve una chiave Google Cloud (`YOUTUBE_API_KEY`) | Dipendenza pesante, aggiornata spesso, più lenta |
+| Description, duration, channel, date | Yes | Yes |
+| Live status, age restrictions | Yes (`liveBroadcastContent`, `contentRating.ytRating`) | Yes, but in less stable formats |
+| Cloud IP blocking | No: it is an official API with a key | Yes: it scrapes like the transcript, so it carries the same Phase 9 risk |
+| Cost | Free: 10,000 units per day, `videos.list` costs 1 unit | Free |
+| Drawbacks | Needs a Google Cloud key (`YOUTUBE_API_KEY`) | Heavy dependency, updated often, slower |
 
-Si sceglie la Data API. Un video privato o inesistente non compare nella risposta (`items` vuoto): i due casi non si distinguono, quindi il messaggio è unico. Se la chiave manca, `get_video_metadata` ripiega su oEmbed (titolo, canale, thumbnail) e la durata si ricava dal transcript: è una modalità ridotta per lo sviluppo, senza descrizione.
+The Data API is chosen. A private or nonexistent video does not appear in the response (`items` empty): the two cases cannot be told apart, so the message is the same. If the key is missing, `get_video_metadata` falls back to oEmbed (title, channel, thumbnail) and the duration is derived from the transcript: it is a reduced mode for development, without description.
 
-## 4. Dati
+## 4. Data
 
 ### 4.1 Shared store
 
-Il dizionario `shared` è il contratto tra i nodi. Ogni chiave ha un solo nodo che la scrive.
+The `shared` dictionary is the contract between nodes. Each key has exactly one node that writes it.
 
 ```python
 shared = {
-    # Input, dalla CLI o dal servizio web
+    # Input, from the CLI or the web service
     "request": {"url": str, "language": "it" | "en", "user_id": int | None,
                 "format": "md" | "html" | "json"},
     # ValidateURL
@@ -125,177 +125,190 @@ shared = {
     "transcript": Transcript,
     # ChunkTranscript: index, start_seconds, end_seconds, text, markers, tokens
     "chunks": list[Chunk],
-    # SummarizeChunks (solo ramo multi)
+    # SummarizeChunks (multi branch only)
     "chunk_notes": list[ChunkNotes],
-    # SummarizeWhole o CombineSummary
+    # SummarizeWhole or CombineSummary
     "summary": Summary,
-    # sommato dai nodi LLM: calls, input_tokens, output_tokens, cost_usd
+    # summed by the LLM nodes: calls, input_tokens, output_tokens, cost_usd
     "usage": Usage,
-    # BuildReport, oppure CheckCache se in cache: JSON canonico
+    # BuildReport, or CheckCache if cached: canonical JSON
     "report": dict,
     # SaveReport
     "report_id": str,
-    # RenderReport: Markdown, HTML o JSON serializzato
+    # RenderReport: Markdown, HTML or serialized JSON
     "output": str,
 }
 ```
 
-| Chiave | Scritta da | Letta da |
+| Key | Written by | Read by |
 | --- | --- | --- |
-| `request` | chiamante | `ValidateURL`, `CheckCache`, `SummarizeWhole`, `SummarizeChunks`, `CombineSummary`, `BuildReport`, `SaveReport`, `RenderReport` |
+| `request` | caller | `ValidateURL`, `CheckCache`, `SummarizeWhole`, `SummarizeChunks`, `CombineSummary`, `BuildReport`, `SaveReport`, `RenderReport` |
 | `video_id` | `ValidateURL` | `CheckCache`, `FetchMetadata`, `FetchTranscript` |
 | `from_cache` | `CheckCache` | `SaveReport` |
-| `video` | `FetchMetadata` | `FetchTranscript` (durata, se manca nei metadati), `SummarizeWhole`, `SummarizeChunks`, `CombineSummary` (titolo come contesto), `BuildReport` |
-| `transcript` | `FetchTranscript` | `ChunkTranscript`, `BuildReport` (lingua, sottotitoli automatici) |
+| `video` | `FetchMetadata` | `FetchTranscript` (duration, if missing from the metadata), `SummarizeWhole`, `SummarizeChunks`, `CombineSummary` (title as context), `BuildReport` |
+| `transcript` | `FetchTranscript` | `ChunkTranscript`, `BuildReport` (language, auto-generated subtitles) |
 | `chunks` | `ChunkTranscript` | `SummarizeWhole`, `SummarizeChunks` |
 | `chunk_notes` | `SummarizeChunks` | `CombineSummary` |
 | `summary` | `SummarizeWhole`, `CombineSummary` | `BuildReport` |
-| `usage` | nodi LLM (sommano) | `BuildReport` |
+| `usage` | LLM nodes (they add up) | `BuildReport` |
 | `report` | `BuildReport`, `CheckCache` | `SaveReport`, `RenderReport` |
-| `report_id` | `SaveReport` | chiamante (storico, URL del report) |
-| `output` | `RenderReport` | chiamante |
+| `report_id` | `SaveReport` | caller (history, report URL) |
+| `output` | `RenderReport` | caller |
 
-I tipi (`VideoInfo`, `Transcript`, `Chunk`, `ChunkNotes`, `Summary`, `Usage`) sono modelli Pydantic in `app/core/schemas.py`: gli stessi modelli validano l'output dell'LLM e generano il JSON del report.
+The types (`VideoInfo`, `Transcript`, `Chunk`, `ChunkNotes`, `Summary`, `Usage`) are Pydantic models in `app/core/schemas.py`: the same models validate the LLM output and generate the report JSON.
 
-### 4.2 Output dell'LLM
+### 4.2 LLM output
 
-L'LLM restituisce solo il contenuto; dati del video, tempi formattati e link li aggiunge il codice.
+The LLM returns only the content; video data, formatted times and links are added by the code.
 
 ```python
 class Section(BaseModel):
     title: str
-    start_seconds: int  # uno dei marcatori [m:ss] presenti nel testo ricevuto
-    content: str  # 2-5 frasi
+    start_seconds: int  # one of the [m:ss] markers in the text it received
+    content: str  # 2-5 sentences
 
 
-class ChunkNotes(BaseModel):  # ramo multi, un blocco
-    sections: list[Section]  # 1-3 per blocco
-    key_facts: list[str]  # numeri, nomi, risultati del blocco
+class ChunkNotes(BaseModel):  # multi branch, one chunk
+    sections: list[Section]  # 1-3 per chunk
+    key_facts: list[str]  # numbers, names, results from the chunk
 
 
-class Summary(BaseModel):  # SummarizeWhole e CombineSummary
-    tldr: str  # 3-5 frasi
-    key_points: list[str]  # 5-7 (fino a 10 sopra l'ora)
-    sections: list[Section]  # circa 1 ogni 5-10 minuti, massimo 15
-    conclusions: str  # 2-3 frasi
+class Summary(BaseModel):  # SummarizeWhole and CombineSummary
+    tldr: str  # 3-5 sentences
+    key_points: list[str]  # 5-7 (up to 10 above one hour)
+    sections: list[Section]  # about 1 every 5-10 minutes, at most 15
+    conclusions: str  # 2-3 sentences
 ```
 
-### 4.3 Report (JSON canonico)
+### 4.3 Report (canonical JSON)
 
-Formato fissato nella [Fase 1](phases/01-analisi.md#7-formato-del-report-15), senza cambiamenti:
-- `video` contiene i metadati;
-- `summary` contiene la lingua più il modello `Summary`;
-- `meta` contiene la lingua e il tipo del transcript, il modello, `prompt_version`, i token, il costo e `created_at`.
+Format fixed in [Phase 1](phases/01-analysis.md#7-report-format-15), unchanged:
+- `video` holds the metadata;
+- `summary` holds the language plus the `Summary` model;
+- `meta` holds the transcript language and type, the model, `prompt_version`, the tokens, the cost and `created_at`.
 
-### 4.4 Parametri (da `.env`, con default)
+### 4.4 Parameters (from `.env`, with defaults)
 
-| Variabile | Default | Uso |
+| Variable | Default | Use |
 | --- | --- | --- |
-| `LLM_MODEL` | `gpt-5.4-mini` | Modello |
-| `LLM_REASONING_EFFORT` | `low` | Effort di ragionamento |
-| `YOUTUBE_API_KEY` | nessuno | Data API; senza chiave, modalità ridotta |
-| `MAX_VIDEO_SECONDS` | `10800` | Durata massima, 3 ore (RNF-4) |
-| `CHUNK_MAX_TOKENS` | `6000` | Circa 28 minuti di parlato per blocco |
-| `CHUNK_OVERLAP_SECONDS` | `30` | Sovrapposizione tra blocchi, per non tagliare un argomento |
-| `MAP_CONCURRENCY` | `4` | Blocchi riassunti in parallelo; `1` = `BatchNode` sequenziale |
-| `DATA_DIR` | `data/` | Store su file della Fase 3 (escluso da git) |
+| `LLM_MODEL` | `gpt-5.4-mini` | Model |
+| `LLM_REASONING_EFFORT` | `low` | Reasoning effort |
+| `YOUTUBE_API_KEY` | none | Data API; without a key, reduced mode |
+| `MAX_VIDEO_SECONDS` | `10800` | Maximum duration, 3 hours (RNF-4) |
+| `CHUNK_MAX_TOKENS` | `6000` | About 28 minutes of speech per chunk |
+| `CHUNK_OVERLAP_SECONDS` | `30` | Overlap between chunks, so a topic is not cut |
+| `MAP_CONCURRENCY` | `4` | Chunks summarized in parallel; `1` = sequential `BatchNode` |
+| `DATA_DIR` | `data/` | Phase 3 file store and CLI session file (excluded from git) |
+| `DATABASE_URL` | none | MySQL (Phase 5); without it, file stores and no accounts |
+| `SESSION_DAYS` | `30` | Length of a login session |
 
-**Stima per un video di 3 ore.** Circa 38.000 token, quindi 7 blocchi:
+**Estimate for a 3-hour video.** About 38,000 tokens, so 7 chunks:
 
-- map: 7 chiamate, circa 45.000 token in input e circa 4.000 in output;
-- reduce: 1 chiamata, circa 6.000 token in input e circa 2.000 in output;
-- totale: circa $0,07 con i prezzi di `gpt-5.4-mini`, sotto il limite di $0,10 (RNF-3).
+- map: 7 calls, about 45,000 input tokens and about 4,000 output tokens;
+- reduce: 1 call, about 6,000 input tokens and about 2,000 output tokens;
+- total: about $0.07 at `gpt-5.4-mini` prices, under the $0.10 limit (RNF-3).
 
-Con le 7 chiamate in parallelo, il tempo resta vicino a quello di una chiamata singola più quello della riduzione, cioè sotto il minuto (RNF-1).
+With the 7 calls in parallel, the time stays close to that of a single call plus the reduction, i.e. under a minute (RNF-1).
 
-**Misura reale (Fase 4).** Transcript sintetico di 3 ore (183.702 caratteri): 7 blocchi, 52.486 token in input e 9.423 in output, $0,082, 29,5 secondi con `MAP_CONCURRENCY=4`. La stima era corretta per i token; il costo è un po' più alto perché l'output delle note è più lungo del previsto.
+**Real measurement (Phase 4).** Synthetic 3-hour transcript (183,702 characters): 7 chunks, 52,486 input tokens and 9,423 output tokens, $0.082, 29.5 seconds with `MAP_CONCURRENCY=4`. The token estimate was correct; the cost is a bit higher because the notes output is longer than expected.
 
-## 5. Nodi
+## 5. Nodes
 
-| Nodo | Tipo | `prep` legge | `exec` fa | `post` scrive e restituisce | Retry | Fallback |
+| Node | Type | `prep` reads | `exec` does | `post` writes and returns | Retries | Fallback |
 | --- | --- | --- | --- | --- | --- | --- |
-| `ValidateURL` | Node | `request.url` | `parse_video_url` | `video_id` → `default` | nessuno (`max_retries=1`): l'errore è definitivo | eccezione `InvalidURL` o `UnsupportedURL` |
-| `CheckCache` | Node | `video_id`, `request.language`, `PROMPT_VERSION` | `report_store.get(...)` | se trovato: `report`, `from_cache=True` → `cached`; altrimenti `from_cache=False` → `new` | 2 tentativi, `wait=1` | se lo store non risponde: `new` (si rielabora, non si blocca l'utente) |
-| `FetchMetadata` | Node | `video_id` | `get_video_metadata`; gli errori definitivi tornano come valore (vedi 6.2) | `video` → `default`; solleva `VideoNotFound`, `LiveInProgress`, `AgeRestricted`, `VideoTooLong` | 3 tentativi, `wait=2` (rete) | `YouTubeUnavailable` |
-| `FetchTranscript` | Node | `video_id`; transcript già salvato da `transcript_store` | se c'è nello store lo restituisce senza rete; altrimenti `fetch_transcript` | `transcript` (e salvataggio nello store se nuovo); controlla la durata se i metadati non l'avevano → `default`; solleva `NoTranscript`, `YouTubeBlocked`, `VideoTooLong` | 2 tentativi, `wait=5`, **solo** per errori di rete: `IpBlocked`/`RequestBlocked` tornano come valore, senza retry (RNF-11) | `YouTubeUnavailable` |
-| `ChunkTranscript` | Node | `transcript.segments`, parametri dei blocchi | `chunk_transcript` + `format_for_llm` | `chunks` → `single` se 1 blocco, `multi` se di più | nessuno (codice puro) | nessuno |
-| `SummarizeWhole` | Node | `chunks[0]`, `video` (titolo, canale), `request.language` | `call_llm_structured(..., Summary)`, poi validazione: numeri di punti e sezioni, `start_seconds` tra i marcatori presenti (altrimenti si arrotonda al più vicino), `has_foreign_script` | `summary`, somma `usage` → `default` | 3 tentativi, `wait=5`: un output non valido solleva un'eccezione e si riprova | `SummaryFailed`: nessun report parziale |
-| `SummarizeChunks` / `SummarizeChunksParallel` | BatchNode se `MAP_CONCURRENCY=1`, altrimenti AsyncParallelBatchNode con un semaforo | una voce per blocco: prompt con parte, intervallo, titolo; lingua | `call_llm_structured` / `acall_llm_structured(..., ChunkNotes)` + `validate_notes`: 1-6 sezioni, niente campi vuoti, alfabeto, `start_seconds` portato sui marcatori del blocco | `chunk_notes` in ordine di blocco, somma `usage` → `default` | 3 tentativi per blocco, `wait=5` | `SummaryFailed` |
-| `CombineSummary` | Node | `chunks`, `chunk_notes`, `video`, `request.language`, durata | `call_llm_structured(..., Summary)`: unisce le sezioni vicine sullo stesso argomento e scrive sintesi, punti chiave e conclusioni; `validate_summary` con i marcatori = inizi delle sezioni delle note, poi `check_coverage`: almeno una sezione in ogni blocco | `summary`, somma `usage` → `default` | 3 tentativi, `wait=5` | `SummaryFailed` |
-| `BuildReport` | Node | `video`, `transcript`, `summary`, `usage`, `request.language` | compone il JSON canonico e lo valida con Pydantic | `report` → `default` | nessuno | nessuno |
-| `SaveReport` | Node | `report`, `from_cache`, `request.user_id` | se nuovo: `report_store.save`; poi, se c'è un utente, voce di storico (Fase 5) | `report_id` → `default` | 2 tentativi, `wait=1` | registra l'errore e continua: l'utente riceve comunque il report |
-| `RenderReport` | Node | `report`, `request.format` | `render_report` | `output` → fine del flow | nessuno | nessuno |
+| `ValidateURL` | Node | `request.url` | `parse_video_url` | `video_id` → `default` | none (`max_retries=1`): the error is definitive | `InvalidURL` or `UnsupportedURL` exception |
+| `CheckCache` | Node | `video_id`, `request.language`, `PROMPT_VERSION` | `report_store.get(...)` | if found: `report`, `from_cache=True` → `cached`; otherwise `from_cache=False` → `new` | 2 attempts, `wait=1` | if the store does not respond: `new` (reprocess, do not block the user) |
+| `FetchMetadata` | Node | `video_id` | `get_video_metadata`; definitive errors come back as a value (see 6.2) | `video` → `default`; raises `VideoNotFound`, `LiveInProgress`, `AgeRestricted`, `VideoTooLong` | 3 attempts, `wait=2` (network) | `YouTubeUnavailable` |
+| `FetchTranscript` | Node | `video_id`; transcript already saved in `transcript_store` | if it is in the store, returns it without network; otherwise `fetch_transcript` | `transcript` (and saved to the store if new); checks the duration if the metadata lacked it → `default`; raises `NoTranscript`, `YouTubeBlocked`, `VideoTooLong` | 2 attempts, `wait=5`, **only** for network errors: `IpBlocked`/`RequestBlocked` come back as a value, without retries (RNF-11) | `YouTubeUnavailable` |
+| `ChunkTranscript` | Node | `transcript.segments`, chunk parameters | `chunk_transcript` + `format_for_llm` | `chunks` → `single` if 1 chunk, `multi` if more | none (pure code) | none |
+| `SummarizeWhole` | Node | `chunks[0]`, `video` (title, channel), `request.language` | `call_llm_structured(..., Summary)`, then validation: number of points and sections, `start_seconds` among the markers present (otherwise snapped to the nearest), `has_foreign_script` | `summary`, adds to `usage` → `default` | 3 attempts, `wait=5`: an invalid output raises an exception and is retried | `SummaryFailed`: no partial report |
+| `SummarizeChunks` / `SummarizeChunksParallel` | BatchNode if `MAP_CONCURRENCY=1`, otherwise AsyncParallelBatchNode with a semaphore | one item per chunk: prompt with part, range, title; language | `call_llm_structured` / `acall_llm_structured(..., ChunkNotes)` + `validate_notes`: 1-6 sections, no empty fields, script, `start_seconds` snapped to the chunk's markers | `chunk_notes` in chunk order, adds to `usage` → `default` | 3 attempts per chunk, `wait=5` | `SummaryFailed` |
+| `CombineSummary` | Node | `chunks`, `chunk_notes`, `video`, `request.language`, duration | `call_llm_structured(..., Summary)`: merges nearby sections on the same topic and writes overview, key points and conclusions; `validate_summary` with markers = starts of the note sections, then `check_coverage`: at least one section in every chunk | `summary`, adds to `usage` → `default` | 3 attempts, `wait=5` | `SummaryFailed` |
+| `BuildReport` | Node | `video`, `transcript`, `summary`, `usage`, `request.language` | builds the canonical JSON and validates it with Pydantic | `report` → `default` | none | none |
+| `SaveReport` | Node | `report`, `from_cache`, `request.user_id` | if new: `report_store.save`; then, if there is a user, a history entry (Phase 5) | `report_id` → `default` | 2 attempts, `wait=1` | logs the error and continues: the user still gets the report |
+| `RenderReport` | Node | `report`, `request.format` | `render_report` | `output` → end of the flow | none | none |
 
-**Prompt.** Stanno in `app/core/prompts.py` con una costante `PROMPT_VERSION` (`v1`, `v2`, ...). La costante entra nella chiave della cache: migliorare un prompt crea nuovi report senza cancellare i vecchi. Le regole sono quelle della [Fase 1](phases/01-analisi.md#7-formato-del-report-15):
-- sezioni per argomento;
-- dati concreti;
-- niente parti promozionali;
-- fedeltà al transcript;
-- lingua richiesta, con i termini tecnici nella forma originale.
+**Prompts.** They live in `app/core/prompts.py` with a `PROMPT_VERSION` constant (`v1`, `v2`, ...). The constant is part of the cache key: improving a prompt creates new reports without deleting the old ones. The rules are those of [Phase 1](phases/01-analysis.md#7-report-format-15):
+- sections by topic;
+- concrete data;
+- no promotional parts;
+- faithfulness to the transcript;
+- requested language, with technical terms in their original form.
 
-Il testo dei prompt (Fase 4.3): `SYSTEM`, `SUMMARIZE_WHOLE`, `SUMMARIZE_LOW_SPEECH`, `SUMMARIZE_CHUNK` e `COMBINE`, versione `v2`.
+The prompt texts (Phase 4.3): `SYSTEM`, `SUMMARIZE_WHOLE`, `SUMMARIZE_LOW_SPEECH`, `SUMMARIZE_CHUNK` and `COMBINE`, version `v2`.
 
-## 6. Errori e affidabilità
+## 6. Errors and reliability
 
-### 6.1 Errori definitivi e temporanei
+### 6.1 Definitive and temporary errors
 
-| Tipo | Esempi | Strategia in PocketFlow |
+| Type | Examples | Strategy in PocketFlow |
 | --- | --- | --- |
-| **Temporaneo** | timeout di rete, errore 5xx, risposta LLM incompleta o non valida | eccezione in `exec`: PocketFlow riprova (`max_retries`, `wait`); dopo l'ultimo tentativo `exec_fallback` solleva un errore di dominio "riprova più tardi" |
-| **Definitivo** | URL non valido, video privato, live, troppo lungo, senza sottotitoli, IP bloccato | nessun retry: `exec` restituisce il problema come valore (`Failure(code)`) e `post` solleva l'errore di dominio |
+| **Temporary** | network timeout, 5xx error, incomplete or invalid LLM response | exception in `exec`: PocketFlow retries (`max_retries`, `wait`); after the last attempt `exec_fallback` raises a "try again later" domain error |
+| **Definitive** | invalid URL, private video, live, too long, no subtitles, blocked IP | no retries: `exec` returns the problem as a value (`Failure(code)`) and `post` raises the domain error |
 
-Il punto delicato: PocketFlow ritenta **qualsiasi** eccezione sollevata in `exec`. Se `FetchTranscript` sollevasse `IpBlocked` dentro `exec`, il nodo rifarebbe la richiesta a YouTube, cioè proprio ciò che RNF-11 vieta. Per questo gli errori definitivi escono da `exec` come valore, non come eccezione.
+The tricky part: PocketFlow retries **any** exception raised in `exec`. If `FetchTranscript` raised `IpBlocked` inside `exec`, the node would send the request to YouTube again, which is exactly what RNF-11 forbids. That is why definitive errors leave `exec` as a value, not as an exception.
 
-### 6.2 Errori di dominio
+### 6.2 Domain errors
 
-Gerarchia in `app/core/errors.py`: `AnalysisError(code, retryable)`, con un messaggio in italiano e uno in inglese per ogni codice. La CLI e l'API mostrano il messaggio nella lingua della richiesta, senza traceback (RNF-6).
+Hierarchy in `app/core/errors.py`: `AnalysisError(code, retryable)`, with an Italian and an English message for each code. The CLI and the API show the message in the request's language, without a traceback (RNF-6).
 
-| Codice | Quando | Rilevato da | Messaggio (it) |
+| Code | When | Detected by | Message (en) |
 | --- | --- | --- | --- |
-| `invalid_url` | dominio non YouTube, ID assente o malformato | `parse_video_url` | "Il link non sembra un video YouTube." |
-| `unsupported_url` | playlist, canale | `parse_video_url` | "Le playlist e i canali non sono supportati: incolla il link di un singolo video." |
-| `video_not_found` | Data API: `items` vuoto; transcript: `VideoUnavailable` | `FetchMetadata`, `FetchTranscript` | "Video non trovato: potrebbe essere stato rimosso o essere privato." |
-| `video_unplayable` | `liveBroadcastContent` = `live` o `upcoming` (Data API); transcript: `VideoUnplayable` | `FetchMetadata`, `FetchTranscript` | "Il video non è riproducibile (per esempio una diretta in corso): riprova più tardi." Nella Fase 3 il codice si chiamava `live_in_progress`: rinominato perché `VideoUnplayable` copre anche altri casi oltre alle dirette. |
-| `age_restricted` | `contentRating.ytRating` = `ytAgeRestricted`; transcript: `AgeRestricted` | `FetchMetadata`, `FetchTranscript` | "Il video ha restrizioni di età e non è accessibile." |
-| `video_too_long` | durata > `MAX_VIDEO_SECONDS` | `FetchMetadata` (o `FetchTranscript` in modalità ridotta) | "Il video dura più di 3 ore, il limite attuale." |
-| `no_transcript` | `TranscriptsDisabled`, nessun transcript in nessuna lingua | `FetchTranscript` | "Il video non ha sottotitoli, quindi non si può riassumere." |
-| `youtube_blocked` | `IpBlocked`, `RequestBlocked` | `FetchTranscript` | "YouTube non risponde in questo momento, riprova tra qualche minuto." |
-| `youtube_unavailable` | errori di rete dopo i retry | `exec_fallback` dei nodi YouTube | "YouTube non è raggiungibile, riprova più tardi." |
-| `summary_failed` | output dell'LLM non valido o errori dell'API dopo i retry | `exec_fallback` dei nodi LLM | "Il riassunto non è riuscito, riprova." |
+| `invalid_url` | non-YouTube domain, missing or malformed ID | `parse_video_url` | "The link does not look like a YouTube video." |
+| `unsupported_url` | playlist, channel | `parse_video_url` | "Playlists and channels are not supported: paste the link of a single video." |
+| `video_not_found` | Data API: `items` empty; transcript: `VideoUnavailable` | `FetchMetadata`, `FetchTranscript` | "Video not found: it may have been removed or be private." |
+| `video_unplayable` | `liveBroadcastContent` = `live` or `upcoming` (Data API); transcript: `VideoUnplayable` | `FetchMetadata`, `FetchTranscript` | "The video cannot be played (for example a live stream in progress): try later." In Phase 3 the code was called `live_in_progress`: renamed because `VideoUnplayable` covers other cases besides live streams. |
+| `age_restricted` | `contentRating.ytRating` = `ytAgeRestricted`; transcript: `AgeRestricted` | `FetchMetadata`, `FetchTranscript` | "The video is age-restricted and cannot be accessed." |
+| `video_too_long` | duration > `MAX_VIDEO_SECONDS` | `FetchMetadata` (or `FetchTranscript` in reduced mode) | "The video is longer than 3 hours, the current limit." |
+| `no_transcript` | `TranscriptsDisabled`, no transcript in any language | `FetchTranscript` | "The video has no subtitles, so it cannot be summarized." |
+| `youtube_blocked` | `IpBlocked`, `RequestBlocked` | `FetchTranscript` | "YouTube is not responding right now, try again in a few minutes." |
+| `youtube_unavailable` | network errors after the retries | `exec_fallback` of the YouTube nodes | "YouTube cannot be reached, try again later." |
+| `summary_failed` | invalid LLM output or API errors after the retries | `exec_fallback` of the LLM nodes | "The summary failed, please try again." |
 
-Gli altri casi limite della [Fase 1](phases/01-analisi.md#6-casi-limite-14) non sono errori:
+The other edge cases of [Phase 1](phases/01-analysis.md#6-edge-cases-14) are not errors:
 
-| Caso | Gestione |
+| Case | Handling |
 | --- | --- |
-| Sottotitoli solo in un'altra lingua | `fetch_transcript` usa il primo transcript disponibile; il riassunto resta nella lingua richiesta. |
-| Solo sottotitoli automatici | Accettati; `BuildReport` riporta `transcript_auto_generated: true` e il report mostra un avviso. |
-| Poco parlato (meno di 150 parole) | `SummarizeWhole` chiede solo la sintesi; il report riporta un avviso. |
-| Parole in un'altra lingua nel riassunto | `has_foreign_script` fallisce la validazione in `exec`: il nodo ritenta; dopo l'ultimo tentativo si arriva a `summary_failed`. |
-| Stesso video chiesto due volte in contemporanea | Fuori dal flow: il servizio web, prima di creare un job, cerca un job `queued` o `running` con lo stesso `(youtube_id, language)` e restituisce quello ([architecture.md, sezione 2.2](architecture.md#22-analisi-via-web-fase-6)). |
+| Subtitles only in another language | `fetch_transcript` uses the first available transcript; the summary stays in the requested language. |
+| Only auto-generated subtitles | Accepted; `BuildReport` sets `transcript_auto_generated: true` and the report shows a notice. |
+| Little speech (fewer than 150 words) | `SummarizeWhole` asks only for the overview; the report shows a notice. |
+| Words in another language in the summary | `has_foreign_script` fails validation in `exec`: the node retries; after the last attempt it ends in `summary_failed`. |
+| Same video requested twice at the same time | Outside the flow: before creating a job, the web service looks for a `queued` or `running` job with the same `(youtube_id, language)` and returns that one ([architecture.md, section 2.2](architecture.md#22-web-analysis-phase-6)). |
 
-### 6.3 Test senza rete
+### 6.3 Tests without network
 
-Ogni utility esterna (`call_llm_structured`, `get_video_metadata`, `fetch_transcript`) ha un sostituto finto nei test. I transcript di prova sono file JSON salvati, così test e sviluppo non fanno richieste a YouTube (RNF-10, RNF-11). Gli store si passano ai nodi nel costruttore (`create_flow(report_store=..., transcript_store=...)`), quindi nei test si usano store in memoria.
+Every external utility (`call_llm_structured`, `get_video_metadata`, `fetch_transcript`) has a fake substitute in the tests. Test transcripts are saved JSON files, so tests and development make no requests to YouTube (RNF-10, RNF-11). Stores are passed to the nodes in the constructor (`create_flow(report_store=..., transcript_store=...)`), so tests use in-memory stores.
 
-## 7. Differenze tra design e implementazione (Fase 3)
+## 7. Differences between design and implementation (Phase 3)
 
-| Punto | Design | Implementazione | Motivo |
+| Point | Design | Implementation | Reason |
 | --- | --- | --- | --- |
-| Metadati | YouTube Data API v3 | Solo oEmbed (modalità ridotta) | Chiave non ancora creata: punto aperto |
-| Codice d'errore per i video non riproducibili | `live_in_progress` | `video_unplayable` | `VideoUnplayable` non riguarda solo le dirette |
-| Posizione di schemi ed errori | `app/core` | `app/core/schemas.py` e `app/core/errors.py`, importati anche dalle utility | Sono modelli di dati senza PocketFlow: tenerli in un solo posto evita duplicati. La regola "le utility non importano PocketFlow" resta rispettata |
-| Modelli per l'output dell'LLM | vincoli sul numero di elementi nello schema | nessun vincolo nello schema; controlli in `validate_summary` | Lo schema strutturato di OpenAI non accetta tutti i vincoli di Pydantic; un controllo nel codice produce un errore leggibile e un retry |
-| Funzioni per i timestamp | `format_for_llm` restituisce il testo | restituisce testo **e** secondi dei marcatori; in più `snap_to_marker` | Servono a validare e correggere `start_seconds` |
+| Metadata | YouTube Data API v3 | oEmbed only (reduced mode) | Key not created yet: open point |
+| Error code for unplayable videos | `live_in_progress` | `video_unplayable` | `VideoUnplayable` is not only about live streams |
+| Location of schemas and errors | `app/core` | `app/core/schemas.py` and `app/core/errors.py`, imported by the utilities too | They are data models without PocketFlow: keeping them in one place avoids duplicates. The rule "utilities do not import PocketFlow" still holds |
+| Models for the LLM output | constraints on the number of items in the schema | no constraints in the schema; checks in `validate_summary` | OpenAI's structured schema does not accept all Pydantic constraints; a check in the code produces a readable error and a retry |
+| Timestamp functions | `format_for_llm` returns the text | returns the text **and** the marker seconds; plus `snap_to_marker` | Needed to validate and fix `start_seconds` |
 
-## 8. Differenze tra design e implementazione (Fase 4)
+## 8. Differences between design and implementation (Phase 4)
 
-| Punto | Design | Implementazione | Motivo |
+| Point | Design | Implementation | Reason |
 | --- | --- | --- | --- |
-| Tipo di flow | `Flow` | `AsyncFlow`; il servizio ha `analyze_async`, e `analyze` lo avvolge con `asyncio.run` | `AsyncParallelBatchNode` gira solo dentro un `AsyncFlow`. I nodi sincroni restano uguali: `AsyncFlow` li esegue così come sono. FastAPI (Fase 6) chiamerà direttamente `analyze_async` |
-| Map | prima `BatchNode`, poi `AsyncParallelBatchNode` | entrambi, scelti da `MAP_CONCURRENCY` | Il nodo sequenziale resta utile per confronto e per limiti di rate bassi. Con 6 blocchi il Map passa da circa 53 a circa 12 secondi |
-| Concorrenza | nessun limite | `asyncio.Semaphore(MAP_CONCURRENCY)` creato in `prep_async` | `asyncio.gather` lancerebbe tutte le chiamate insieme; il semaforo appartiene al loop in esecuzione, quindi si crea a ogni run |
-| Numero di sezioni chiesto | fino a 15 | il prompt chiede al massimo 12, il validatore accetta fino a 15 | Chiedendo "15" il modello ne ha scritte 17: con margine non serve un retry |
-| Note per blocco | 1-4 sezioni | il prompt chiede 1-4, il validatore accetta 1-6 | Le note sono un passaggio intermedio: un retry per 5 sezioni costa senza migliorare il report |
-| Copertura del video | non prevista | `check_coverage`: ogni blocco deve contenere l'inizio di almeno una sezione | In una prova reale l'ultima sezione iniziava a 1:47:45 di un video di 2:30:00: l'ultima parte era sparita dal report |
-| Scelta del transcript | preferisce le tracce manuali | lingua parlata = lingua della traccia generata | Un video inglese con sottotitoli `it` della community veniva riassunto dalla traduzione |
-| Sovrapposizione | 30 secondi fissi | circa 30 secondi, al massimo un quarto del limite di token | Il numero di blocchi tiene conto della sovrapposizione, così i blocchi sono bilanciati e non resta una coda minuscola |
+| Flow type | `Flow` | `AsyncFlow`; the service has `analyze_async`, and `analyze` wraps it with `asyncio.run` | `AsyncParallelBatchNode` only runs inside an `AsyncFlow`. Sync nodes stay the same: `AsyncFlow` runs them as they are. FastAPI (Phase 6) will call `analyze_async` directly |
+| Map | first `BatchNode`, then `AsyncParallelBatchNode` | both, chosen by `MAP_CONCURRENCY` | The sequential node is still useful for comparison and for low rate limits. With 6 chunks the Map goes from about 53 to about 12 seconds |
+| Concurrency | no limit | `asyncio.Semaphore(MAP_CONCURRENCY)` created in `prep_async` | `asyncio.gather` would launch all calls together; the semaphore belongs to the running loop, so it is created on every run |
+| Number of sections requested | up to 15 | the prompt asks for at most 12, the validator accepts up to 15 | When asked for "15" the model wrote 17: with a margin no retry is needed |
+| Notes per chunk | 1-4 sections | the prompt asks for 1-4, the validator accepts 1-6 | Notes are an intermediate step: a retry for 5 sections costs money without improving the report |
+| Video coverage | not planned | `check_coverage`: every chunk must contain the start of at least one section | In a real run the last section started at 1:47:45 of a 2:30:00 video: the last part had disappeared from the report |
+| Transcript choice | prefers manual tracks | spoken language = language of the generated track | An English video with community `it` subtitles was being summarized from the translation |
+| Overlap | fixed 30 seconds | about 30 seconds, at most a quarter of the token limit | The number of chunks accounts for the overlap, so chunks are balanced and no tiny tail is left |
+
+## 9. Differences between design and implementation (Phase 5)
+
+| Point | Design | Implementation | Reason |
+| --- | --- | --- | --- |
+| `ReportStore.get` | returns the report | returns `StoredReport(id, report)`; `CheckCache` also writes `report_id` | A cached report goes to the history of the user who asked for it, so its id is needed |
+| `SaveReport` | saves, then records the history | receives a `HistoryStore`; writes `report_id` and `in_history`. If the history write fails, the report is returned anyway | Same as the design, plus a flag the CLI uses to tell the user |
+| Sessions | cookie sessions (roadmap 6.2) | `sessions` table already in Phase 5, shared by CLI and web | The CLI needs a login that survives between commands |
+| `analysis_jobs` | in the Phase 2 schema | postponed to a Phase 6 migration | Only the API uses it |
+| Database check | not planned | `analyze` checks the connection before running the flow | `CheckCache` falls back to "process anyway": with the database down, the LLM call would be paid and the report lost |
+| Persistence choice | MySQL | MySQL if `DATABASE_URL` is set, otherwise the Phase 3 files (`app/services/backend.py`) | `analyze` keeps working without Docker |

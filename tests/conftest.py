@@ -1,11 +1,22 @@
 """Shared test helpers: synthetic transcripts and fake external calls (no network)."""
 
 import asyncio
+import os
+from pathlib import Path
 
 import pytest
+from alembic import command
+from alembic.config import Config
+from sqlalchemy import delete, make_url
+from sqlalchemy.exc import OperationalError
 
+import app.config  # noqa: F401  (loads .env: TEST_DATABASE_URL enables the MySQL tests)
 from app.core.schemas import ChunkNotes, Section, Segment, Summary, Transcript, Usage, VideoInfo
+from app.db.database import make_engine, make_session_factory
+from app.db.models import Base
 from app.db.stores import InMemoryReportStore, InMemoryTranscriptStore
+
+ROOT = Path(__file__).resolve().parents[1]
 
 VIDEO_ID = "dQw4w9WgXcQ"
 
@@ -148,3 +159,52 @@ def fake_llm(monkeypatch):
         return llm
 
     return install
+
+
+# --- Database -----------------------------------------------------------------
+#
+# Every test that takes `db` runs twice: on in-memory SQLite (always) and on the
+# MySQL of docker compose, if TEST_DATABASE_URL is set and reachable. On MySQL the
+# schema comes from the Alembic migrations, so the tests also check them.
+
+
+def alembic_config(url: str) -> Config:
+    cfg = Config(str(ROOT / "alembic.ini"))
+    cfg.set_main_option("sqlalchemy.url", url.replace("%", "%%"))
+    cfg.attributes["configure_logger"] = False
+    return cfg
+
+
+@pytest.fixture(scope="session")
+def mysql_engine():
+    url = os.getenv("TEST_DATABASE_URL")
+    if not url:
+        pytest.skip("TEST_DATABASE_URL not set")
+    if not (make_url(url).database or "").endswith("_test"):
+        pytest.fail("TEST_DATABASE_URL must point to a database whose name ends in _test")
+    engine = make_engine(url)
+    try:
+        engine.connect().close()
+    except OperationalError:
+        pytest.skip("MySQL not reachable (docker compose up -d db)")
+    cfg = alembic_config(url)
+    command.downgrade(cfg, "base")  # start from an empty schema, then apply every migration
+    command.upgrade(cfg, "head")
+    yield engine
+    engine.dispose()
+
+
+@pytest.fixture(params=["sqlite", "mysql"])
+def db(request):
+    """Session factory on an empty database."""
+    if request.param == "sqlite":
+        engine = make_engine("sqlite://")
+        Base.metadata.create_all(engine)
+        yield make_session_factory(engine)
+        engine.dispose()
+        return
+    engine = request.getfixturevalue("mysql_engine")
+    with engine.begin() as conn:
+        for table in reversed(Base.metadata.sorted_tables):
+            conn.execute(delete(table))
+    yield make_session_factory(engine)

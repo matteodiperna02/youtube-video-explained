@@ -92,7 +92,7 @@ class Usage(BaseModel):
         )
 
 
-# --- Canonical report (docs/phases/01-analisi.md, section 7) ---
+# --- Canonical report (docs/phases/01-analysis.md, section 7) ---
 
 
 class ReportSummary(Summary):

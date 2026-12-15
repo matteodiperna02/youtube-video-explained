@@ -2,7 +2,7 @@
 
 Turn any YouTube video into a clear, structured report: preview, title, description and full summary. Built step by step with PocketFlow (LLM workflows), Python, MySQL and FastAPI. Users keep a history of analyzed videos. The repo documents every phase, from analysis to deploy.
 
-> Status: **Phase 4 implemented** (Map-Reduce for long videos, parallel chunks, 60 tests); a 3-hour transcript is summarized in 30 s for $0.08. Real-video checks (Phase 3 exit, Phase 4.6) are pending while YouTube blocks the IP. Next: Phase 5, MySQL and accounts.
+> Status: **Phase 5 implemented** (MySQL 8 with Alembic, accounts with Argon2, per-user history from the CLI, 141 tests). Long videos use Map-Reduce: a 3-hour transcript is summarized in 30 s for $0.08. Real-video checks (Phases 3-5) are pending while YouTube blocks the IP. Next: Phase 6, web API with FastAPI.
 
 ## Phases
 
@@ -11,11 +11,11 @@ Each phase has a page in [`docs/phases/`](docs/phases/) and a git tag. The full 
 | # | Phase | Status | Docs |
 | --- | --- | --- | --- |
 | 0 | Setup and PocketFlow study | Done | [00-setup](docs/phases/00-setup.md) |
-| 1 | Requirements analysis | Done | [01-analisi](docs/phases/01-analisi.md) |
+| 1 | Requirements analysis | Done | [01-analysis](docs/phases/01-analysis.md) |
 | 2 | System design | Done | [02-design](docs/phases/02-design.md) |
 | 3 | Core backend (CLI) | Implemented, real-video check pending | [03-backend-cli](docs/phases/03-backend-cli.md) |
-| 4 | Summary quality and Map-Reduce | Implemented, 5-video comparison pending | [04-qualita-map-reduce](docs/phases/04-qualita-map-reduce.md) |
-| 5 | MySQL, accounts and history | To do | |
+| 4 | Summary quality and Map-Reduce | Implemented, 5-video comparison pending | [04-quality-map-reduce](docs/phases/04-quality-map-reduce.md) |
+| 5 | MySQL, accounts and history | Implemented, real-video check pending | [05-mysql-accounts](docs/phases/05-mysql-accounts.md) |
 | 6 | Web API (FastAPI) | To do | |
 | 7 | Web frontend | To do | |
 | 8 | Tests and CI | To do | |
@@ -28,12 +28,51 @@ Requires [uv](https://docs.astral.sh/uv/) (it installs Python 3.12 for you).
 
 ```bash
 uv sync                      # create .venv and install dependencies
-cp .env.example .env         # then set OPENAI_API_KEY
+cp .env.example .env         # then set OPENAI_API_KEY and the MySQL passwords
+docker compose up -d db      # MySQL 8 (optional: without DATABASE_URL, files and no accounts)
+uv run alembic upgrade head  # create the database schema
 uv run pytest                # run the tests
 uv run python -m app.utils.call_llm                       # test LLM call
+uv run python main.py register --email you@example.com    # then: login --email ...
 uv run python main.py analyze --url <youtube-url> --lang it --format md   # report in output/
+uv run python main.py history                             # your videos; reopen with: show <id>
 uv run python experiments/branching_flow.py <youtube-url>  # PocketFlow exercise
 ```
+
+## Querying the database
+
+MySQL runs in the `db` container. The database is `yve` and the test database is `yve_test`. The full documentation (ER schema, logical schema, columns, sample rows) is in [`docs/database.md`](docs/database.md) and the models are in [`app/db/models.py`](app/db/models.py).
+
+Open a MySQL shell inside the container. The credentials are read from the container environment, so there is no password to type:
+
+```bash
+docker compose exec db sh -c 'mysql -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE"'
+```
+
+Useful queries:
+
+```sql
+SHOW TABLES;                       -- users, sessions, videos, transcripts, reports, user_reports, alembic_version
+DESCRIBE reports;                  -- columns of a table
+SHOW CREATE TABLE user_reports\G   -- full definition: indexes, foreign keys, ON DELETE CASCADE
+SELECT id, youtube_id, title FROM videos;
+SELECT r.id, v.title, r.language, r.cost_usd, r.created_at
+  FROM reports r JOIN videos v ON v.id = r.video_id;
+SELECT u.email, v.title, ur.requested_at
+  FROM user_reports ur
+  JOIN users u   ON u.id = ur.user_id
+  JOIN reports r ON r.id = ur.report_id
+  JOIN videos v  ON v.id = r.video_id
+  ORDER BY ur.requested_at DESC;
+```
+
+To run a single query without opening the shell:
+
+```bash
+docker compose exec db sh -c 'mysql -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE" -e "SHOW TABLES;"'
+```
+
+To use a graphical client (DBeaver, MySQL Workbench or a VS Code MySQL extension), connect to host `127.0.0.1`, port `3306` (`MYSQL_PORT`), database `yve`, user `yve_app` with the `MYSQL_PASSWORD` from `.env`. DBeaver and Workbench can also draw the ER diagram.
 
 ## Repository layout
 
@@ -41,10 +80,14 @@ uv run python experiments/branching_flow.py <youtube-url>  # PocketFlow exercise
 app/
   core/         PocketFlow nodes and flows
   utils/        call_llm, YouTube, chunking, rendering
-  db/ cli/ web/ (later phases)
+  db/           SQLAlchemy models, repositories, Alembic migrations
+  services/     use cases shared by CLI and web: analysis, accounts
+  cli/          analyze, register, login, history, show
+  web/          (later phases)
 experiments/    small learning exercises
 tests/
-docs/           roadmap, design doc, one page per phase
+docs/           roadmap, design doc, database reference, one page per phase
+docker-compose.yml  MySQL for development and tests
 ```
 
 ## License

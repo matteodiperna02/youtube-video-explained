@@ -1,60 +1,60 @@
-# Fase 2: Design del sistema
+# Phase 2: System design
 
-**Stato: completata.** Tag git: `v0.2`.
+**Status: done.** Git tag: `v0.2`.
 
-## 1. Obiettivo
+## 1. Goal
 
-Progettare flow, nodi, dati e architettura prima di scrivere codice applicativo, seguendo il metodo "Agentic Coding" di PocketFlow, così che le Fasi 3-7 siano solo implementazione.
+Design the flow, nodes, data and architecture before writing application code, following PocketFlow's "Agentic Coding" method, so that Phases 3-7 are implementation only.
 
 ## 2. Checklist
 
-- [x] 2.1 Design doc in stile "Agentic Coding": [docs/design.md](../design.md).
-- [x] 2.2 Flow in Mermaid con i rami `cached`/`new` e `single`/`multi`: [design.md, sezione 2](../design.md#2-flow).
-- [x] 2.3 Shared store: chiavi, tipi, chi le scrive e chi le legge: [design.md, sezione 4.1](../design.md#41-shared-store).
-- [x] 2.4 Utility con input, output e motivo: [design.md, sezione 3](../design.md#3-utility).
-- [x] 2.5 Ogni nodo con tipo, `prep`, `exec`, `post`, retry e fallback: [design.md, sezione 5](../design.md#5-nodi), più la strategia sugli errori nella [sezione 6](../design.md#6-errori-e-affidabilità).
-- [x] 2.6 Schema dei dati e formato JSON del report: [architecture.md, sezione 3](../architecture.md#3-schema-dei-dati-bozza-fase-26) e [design.md, sezione 4](../design.md#4-dati).
-- [x] 2.7 Architettura a strati: [architecture.md, sezioni 1-2](../architecture.md#1-strati).
+- [x] 2.1 "Agentic Coding" style design doc: [docs/design.md](../design.md).
+- [x] 2.2 Flow in Mermaid with the `cached`/`new` and `single`/`multi` branches: [design.md, section 2](../design.md#2-flow).
+- [x] 2.3 Shared store: keys, types, who writes and who reads them: [design.md, section 4.1](../design.md#41-shared-store).
+- [x] 2.4 Utilities with input, output and purpose: [design.md, section 3](../design.md#3-utilities).
+- [x] 2.5 Every node with type, `prep`, `exec`, `post`, retries and fallback: [design.md, section 5](../design.md#5-nodes), plus the error strategy in [section 6](../design.md#6-errors-and-reliability).
+- [x] 2.6 Data schema and JSON format of the report: [architecture.md, section 3](../architecture.md#3-data-schema-draft-phase-26) and [design.md, section 4](../design.md#4-data).
+- [x] 2.7 Layered architecture: [architecture.md, sections 1-2](../architecture.md#1-layers).
 
-Criterio di uscita: design doc completo; nessun codice applicativo ancora scritto. In questa fase sono stati modificati solo file in `docs/`, `README.md` e `worklog.md`.
+Exit criterion: complete design doc; no application code written yet. In this phase only files in `docs/`, `README.md` and `worklog.md` were changed.
 
-## 3. Decisioni prese
+## 3. Decisions made
 
-| Decisione | Alternative scartate | Motivo |
+| Decision | Discarded alternatives | Reason |
 | --- | --- | --- |
-| Flow deterministico, non un agente | Agente che sceglie i passi | I passi sono fissi: un flow costa meno, è prevedibile e testabile. |
-| `CheckCache` subito dopo `ValidateURL` | Cache dopo i metadati | Un report in cache non fa richieste a YouTube (RNF-11) e risponde in meno di 1 s (RNF-2). |
-| Ramo `single`/`multi` deciso da `ChunkTranscript` | Map-Reduce sempre | Fino a circa 28 minuti basta una chiamata; il Map-Reduce serve solo ai video lunghi. Il ramo `single` è anche il "Summarize semplice" della Fase 3. |
-| Metadati da YouTube Data API v3 | `yt-dlp`, solo oEmbed | API ufficiale con chiave, non soggetta al blocco degli IP cloud. Dà descrizione, durata, stato live e restrizioni di età **prima** di chiedere il transcript. Senza chiave, modalità ridotta con oEmbed. |
-| Output dell'LLM strutturato con Pydantic (`responses.parse`) | YAML da estrarre a mano come nel tutorial | Niente parsing fragile; validazione automatica; gli stessi modelli producono il JSON del report. |
-| Marcatori `[m:ss]` nel testo inviato all'LLM; tempi formattati dal codice | Timestamp scritti liberamente dal modello | Nella Fase 1 il modello ha inventato tempi sbagliati di 10 minuti e scritto `[102:00]`. |
-| Errori definitivi restituiti come valore da `exec`; errori temporanei come eccezione | Eccezioni ovunque | PocketFlow ritenta ogni eccezione di `exec`: con `IpBlocked` rifarebbe richieste a YouTube, contro RNF-11. |
-| Store passati ai nodi nel costruttore | Connessione al database creata nei nodi | Lo stesso flow usa file (Fase 3), MySQL (Fase 5) e store in memoria (test). |
-| Tabelle `transcripts` e `analysis_jobs` in più rispetto alla roadmap | Solo le 4 tabelle della roadmap | Transcript scaricato una volta sola (RNF-11); stato dei job per la Fase 6 e conteggio del limite giornaliero (RNF-7). |
-| Report salvato come JSON in MySQL | Una tabella per sezioni e punti chiave | Si legge sempre intero e il formato cambierà con le versioni del prompt; le colonne usate nelle query restano colonne. |
-| Job in background con `BackgroundTasks` di FastAPI | Coda con Redis fin da subito | Basta per l'MVP; i servizi non cambiano se in futuro si passa a una coda. |
-| Stima dei token con 4,8 caratteri per token | `tiktoken` | Misura della Fase 1, nessuna dipendenza in più; per decidere i blocchi basta una stima. |
+| Deterministic flow, not an agent | Agent that chooses the steps | The steps are fixed: a flow costs less, is predictable and testable. |
+| `CheckCache` right after `ValidateURL` | Cache after the metadata | A cached report makes no requests to YouTube (RNF-11) and responds in under 1 s (RNF-2). |
+| `single`/`multi` branch decided by `ChunkTranscript` | Always Map-Reduce | Up to about 28 minutes one call is enough; Map-Reduce is only needed for long videos. The `single` branch is also the "simple Summarize" of Phase 3. |
+| Metadata from the YouTube Data API v3 | `yt-dlp`, oEmbed only | Official API with a key, not subject to the cloud IP block. Gives description, duration, live status and age restrictions **before** asking for the transcript. Without a key, reduced mode with oEmbed. |
+| Structured LLM output with Pydantic (`responses.parse`) | YAML extracted by hand as in the tutorial | No fragile parsing; automatic validation; the same models produce the report JSON. |
+| `[m:ss]` markers in the text sent to the LLM; times formatted by the code | Timestamps written freely by the model | In Phase 1 the model invented times off by 10 minutes and wrote `[102:00]`. |
+| Definitive errors returned as a value from `exec`; temporary errors as exceptions | Exceptions everywhere | PocketFlow retries every exception in `exec`: with `IpBlocked` it would send more requests to YouTube, against RNF-11. |
+| Stores passed to the nodes in the constructor | Database connection created inside the nodes | The same flow uses files (Phase 3), MySQL (Phase 5) and in-memory stores (tests). |
+| `transcripts` and `analysis_jobs` tables in addition to the roadmap | Only the roadmap's 4 tables | Transcript downloaded only once (RNF-11); job status for Phase 6 and counting for the daily limit (RNF-7). |
+| Report saved as JSON in MySQL | One table for sections and key points | It is always read whole and its format will change with the prompt versions; the columns used in queries stay columns. |
+| Background jobs with FastAPI's `BackgroundTasks` | A Redis queue from the start | Enough for the MVP; the services do not change if a queue is adopted later. |
+| Token estimate at 4.8 characters per token | `tiktoken` | Phase 1 measurement, no extra dependency; an estimate is enough to decide the chunks. |
 
-## 4. Problemi incontrati
+## 4. Problems found
 
-- **Ritentare non è sempre sicuro.** Il meccanismo di retry di PocketFlow non distingue i tipi di errore. Per i nodi YouTube serve un pattern esplicito: gli errori definitivi escono da `exec` come valore e `post` li trasforma in errori di dominio ([design.md, sezione 6.1](../design.md#61-errori-definitivi-e-temporanei)).
-- **La roadmap motivava il Map-Reduce con i limiti di contesto**, ma la Fase 1 ha mostrato che un video di 3 ore entra in una sola chiamata. Il design tiene entrambe le strade e la Fase 4 dovrà confrontarle sulla qualità.
-- **Due sessioni di lavoro in parallelo** hanno scritto gli stessi file della Fase 1 e moltiplicato le richieste a YouTube fino al blocco dell'IP. D'ora in poi si lavora in una sessione alla volta, e la Fase 3 userà transcript salvati per lo sviluppo.
+- **Retrying is not always safe.** PocketFlow's retry mechanism does not distinguish error types. The YouTube nodes need an explicit pattern: definitive errors leave `exec` as a value and `post` turns them into domain errors ([design.md, section 6.1](../design.md#61-definitive-and-temporary-errors)).
+- **The roadmap justified Map-Reduce with context limits**, but Phase 1 showed that a 3-hour video fits in a single call. The design keeps both paths and Phase 4 will have to compare them on quality.
+- **Two work sessions in parallel** wrote the same Phase 1 files and multiplied the requests to YouTube until the IP was blocked. From now on we work in one session at a time, and Phase 3 will use saved transcripts for development.
 
-## 5. Cosa ho imparato
+## 5. What I learned
 
-_Bozza da rivedere e riscrivere con parole tue._
+_Draft to review and rewrite in your own words._
 
-- Il metodo "Agentic Coding" obbliga a decidere chi scrive ogni chiave dello shared store: la tabella "scritta da / letta da" ha fatto emergere che `report` arriva da due nodi diversi (`BuildReport` o `CheckCache`), e che quindi `RenderReport` deve funzionare in entrambi i casi.
-- I rami del flow servono per le decisioni di business (`cached`/`new`, `single`/`multi`); gli errori conviene trattarli come eccezioni, altrimenti il diagramma si riempie di frecce verso nodi d'errore.
-- Il punto in cui avviene un controllo conta quanto il controllo stesso: verificare durata, live e restrizioni con i metadati, prima del transcript, evita richieste a YouTube.
-- Separare costruzione (`BuildReport`) e presentazione (`RenderReport`) permette di salvare un solo formato e generare gli altri.
+- The "Agentic Coding" method forces you to decide who writes each key of the shared store: the "written by / read by" table showed that `report` comes from two different nodes (`BuildReport` or `CheckCache`), so `RenderReport` must work in both cases.
+- Flow branches are for business decisions (`cached`/`new`, `single`/`multi`); errors are better handled as exceptions, otherwise the diagram fills up with arrows to error nodes.
+- Where a check happens matters as much as the check itself: checking duration, live status and restrictions with the metadata, before the transcript, avoids requests to YouTube.
+- Separating construction (`BuildReport`) from presentation (`RenderReport`) makes it possible to save one format and generate the others.
 
-## 6. Come verificare
+## 6. How to verify
 
-Il risultato di questa fase è documentazione. I diagrammi Mermaid si vedono su GitHub o nell'anteprima Markdown dell'editor:
+The result of this phase is documentation. The Mermaid diagrams render on GitHub or in the editor's Markdown preview:
 
-- [docs/design.md](../design.md): requisiti, flow, utility, dati, nodi, errori.
-- [docs/architecture.md](../architecture.md): strati, sequenze CLI e web, schema del database.
+- [docs/design.md](../design.md): requirements, flow, utilities, data, nodes, errors.
+- [docs/architecture.md](../architecture.md): layers, CLI and web sequences, database schema.
 
-Il test di questa fase è una domanda: ogni riga della tabella dei casi limite della Fase 1 corrisponde a un codice d'errore e a un nodo che lo rileva ([design.md, sezione 6.2](../design.md#62-errori-di-dominio))?
+The test for this phase is a question: does every row of the Phase 1 edge case table correspond to an error code and a node that detects it ([design.md, section 6.2](../design.md#62-domain-errors))?

@@ -1,37 +1,37 @@
-# Architettura
+# Architecture
 
-Strati, dipendenze e schema dei dati. Il flow PocketFlow e i suoi nodi sono descritti in [design.md](design.md).
+Layers, dependencies and data schema. The PocketFlow flow and its nodes are described in [design.md](design.md).
 
-## 1. Strati
+## 1. Layers
 
 ```mermaid
 flowchart TB
-    subgraph interfaces [Interfacce]
+    subgraph interfaces [Interfaces]
         cli["CLI<br/>app/cli"]
-        web["API e pagine web<br/>app/web (FastAPI, Jinja2, HTMX)"]
+        web["API and web pages<br/>app/web (FastAPI, Jinja2, HTMX)"]
     end
 
-    subgraph services [Servizi]
+    subgraph services [Services]
         analysis["analyze(url, language, user)<br/>app/services/analysis.py"]
         accounts["register, login, history<br/>app/services/accounts.py"]
     end
 
-    subgraph core [Core PocketFlow]
+    subgraph core [PocketFlow core]
         flow["create_flow()<br/>app/core/flow.py"]
-        nodes["nodi, prompt, schemi, errori<br/>app/core"]
+        nodes["nodes, prompts, schemas, errors<br/>app/core"]
     end
 
-    subgraph utils [Utility]
+    subgraph utils [Utilities]
         u["call_llm, youtube, chunking,<br/>language, render<br/>app/utils"]
     end
 
-    subgraph persistence [Persistenza]
-        stores["TranscriptStore, ReportStore<br/>repository utenti e storico<br/>app/db"]
+    subgraph persistence [Persistence]
+        stores["TranscriptStore, ReportStore<br/>user and history repositories<br/>app/db"]
     end
 
-    subgraph external [Servizi esterni]
+    subgraph external [External services]
         openai[(OpenAI)]
-        yt[(YouTube Data API<br/>e transcript)]
+        yt[(YouTube Data API<br/>and transcript)]
         mysql[(MySQL 8)]
     end
 
@@ -49,59 +49,61 @@ flowchart TB
     stores --> mysql
 ```
 
-| Strato | Cartella | Responsabilità | Può usare |
+| Layer | Folder | Responsibility | May use |
 | --- | --- | --- | --- |
-| Interfacce | `app/cli`, `app/web` | Leggere l'input, mostrare l'output e i messaggi d'errore | Servizi |
-| Servizi | `app/services` | Un caso d'uso completo: prepara lo shared store, crea il flow con gli store giusti, lo esegue e traduce gli errori | Core, persistenza |
-| Core | `app/core` | Flow, nodi, prompt, schemi Pydantic, errori di dominio | Utility, interfacce degli store |
-| Utility | `app/utils` | Una funzione per ogni servizio esterno o calcolo | Librerie esterne |
-| Persistenza | `app/db` | Store e repository; modelli SQLAlchemy e migrazioni Alembic (Fase 5) | MySQL |
+| Interfaces | `app/cli`, `app/web` | Read the input, show the output and the error messages | Services |
+| Services | `app/services` | One complete use case: prepares the shared store, creates the flow with the right stores, runs it and translates the errors | Core, persistence |
+| Core | `app/core` | Flow, nodes, prompts, Pydantic schemas, domain errors | Utilities, store interfaces |
+| Utilities | `app/utils` | One function per external service or computation | External libraries |
+| Persistence | `app/db` | Stores and repositories; SQLAlchemy models and Alembic migrations (Phase 5) | MySQL |
 
-**Regole di dipendenza**
+**Dependency rules**
 
-1. Le dipendenze vanno solo verso il basso: il core non importa FastAPI né la CLI; le utility non importano PocketFlow.
-2. CLI e web chiamano gli stessi servizi: nessuna logica duplicata (roadmap, punto 6.1).
-3. I nodi non creano connessioni: ricevono gli store nel costruttore. Nella Fase 3 lo store è su file, nella Fase 5 è MySQL; nei test è in memoria.
-4. La configurazione si legge in un solo punto (`app/config.py`) dalle variabili d'ambiente (RNF-8, RNF-9).
+1. Dependencies only go downward: the core does not import FastAPI or the CLI; utilities do not import PocketFlow.
+2. CLI and web call the same services: no duplicated logic (roadmap, item 6.1).
+3. Nodes do not create connections: they receive the stores in the constructor. In Phase 3 the store is file-based, in Phase 5 it is MySQL; in tests it is in memory.
+4. Configuration is read in a single place (`app/config.py`) from environment variables (RNF-8, RNF-9).
 
-**Struttura delle cartelle prevista**
+**Planned folder structure**
 
 ```
 app/
-├── config.py              # impostazioni da .env (Fase 3)
+├── config.py              # settings from .env (Phase 3)
 ├── core/
 │   ├── flow.py            # create_flow(report_store, transcript_store)
 │   ├── nodes.py
-│   ├── prompts.py         # PROMPT_VERSION e testi dei prompt
+│   ├── prompts.py         # PROMPT_VERSION and prompt texts
 │   ├── schemas.py         # VideoInfo, Transcript, Chunk, Summary, Report...
-│   └── errors.py          # AnalysisError e codici
+│   └── errors.py          # AnalysisError and codes
 ├── utils/
-│   ├── call_llm.py        # esiste (Fase 0)
+│   ├── call_llm.py        # exists (Phase 0)
 │   ├── youtube.py
 │   ├── chunking.py
 │   ├── language.py
 │   ├── render.py
 │   └── templates/         # report.md.j2, report.html.j2
 ├── db/
-│   ├── stores.py          # interfacce + store su file (Fase 3)
-│   ├── models.py          # SQLAlchemy (Fase 5)
-│   ├── repositories.py    # (Fase 5)
-│   └── migrations/        # Alembic (Fase 5)
+│   ├── stores.py          # interfaces + file and in-memory stores (Phase 3)
+│   ├── database.py        # engine and sessions from DATABASE_URL (Phase 5)
+│   ├── models.py          # SQLAlchemy (Phase 5)
+│   ├── repositories.py    # SQL stores, history, users and sessions (Phase 5)
+│   └── migrations/        # Alembic (Phase 5)
 ├── services/
 │   ├── analysis.py
-│   └── accounts.py        # (Fase 5)
+│   ├── accounts.py        # register, login, logout (Phase 5)
+│   └── backend.py         # MySQL if DATABASE_URL is set, otherwise files (Phase 5)
 ├── cli/
-│   └── main.py            # analyze, history, show, register, login
-└── web/                   # (Fasi 6-7)
+│   └── main.py            # analyze, register, login, logout, whoami, history, show, forget
+└── web/                   # (Phases 6-7)
 ```
 
-## 2. Sequenze principali
+## 2. Main sequences
 
-### 2.1 Analisi da CLI (Fasi 3-5)
+### 2.1 Analysis from the CLI (Phases 3-5)
 
 ```mermaid
 sequenceDiagram
-    actor U as Utente
+    actor U as User
     participant C as CLI
     participant S as analysis.analyze
     participant F as Flow
@@ -113,73 +115,79 @@ sequenceDiagram
     C->>S: analyze(url, "it", user)
     S->>F: run(shared)
     F->>D: CheckCache
-    alt report in cache
+    alt report cached
         D-->>F: report
-    else nuovo
-        F->>Y: metadati (Data API)
-        F->>D: transcript salvato?
-        opt non salvato
-            F->>Y: transcript (una sola richiesta)
-            F->>D: salva transcript
+    else new
+        F->>Y: metadata (Data API)
+        F->>D: transcript saved?
+        opt not saved
+            F->>Y: transcript (a single request)
+            F->>D: save transcript
         end
-        F->>L: riassunto (1 chiamata, o N+1 nel ramo multi)
-        F->>D: salva report
+        F->>L: summary (1 call, or N+1 in the multi branch)
+        F->>D: save report
     end
-    F->>D: voce di storico (Fase 5)
+    F->>D: history entry (Phase 5)
     F-->>S: shared["output"]
-    S-->>C: report reso, oppure AnalysisError
-    C-->>U: file Markdown, HTML o JSON, oppure messaggio d'errore
+    S-->>C: rendered report, or AnalysisError
+    C-->>U: Markdown, HTML or JSON file, or error message
 ```
 
-### 2.2 Analisi via web (Fase 6)
+### 2.2 Web analysis (Phase 6)
 
-Un'analisi nuova dura da 10 secondi a circa un minuto, quindi l'API non tiene aperta la richiesta: crea un job e il browser ne interroga lo stato.
+A new analysis takes from 10 seconds to about a minute, so the API does not keep the request open: it creates a job and the browser polls its status.
 
 ```mermaid
 sequenceDiagram
     actor U as Browser
     participant A as FastAPI
-    participant J as Worker in background
+    participant J as Background worker
     participant S as analysis.analyze
     participant D as MySQL
 
     U->>A: POST /analyses {url, language}
-    A->>D: report in cache?
-    alt in cache
-        A->>D: voce di storico
+    A->>D: report cached?
+    alt cached
+        A->>D: history entry
         A-->>U: 200, report_id
-    else job già in corso per lo stesso video e lingua
-        A-->>U: 202, job_id esistente
-    else nuovo
-        A->>D: crea job (queued), controlla il limite giornaliero (RNF-7)
+    else job already running for the same video and language
+        A-->>U: 202, existing job_id
+    else new
+        A->>D: create job (queued), check the daily limit (RNF-7)
         A-->>U: 202, job_id
-        A->>J: avvia il job
+        A->>J: start the job
         J->>S: analyze(...)
-        S-->>J: report o errore
-        J->>D: job done (report_id) o error (codice)
-        loop polling HTMX ogni 2 secondi
+        S-->>J: report or error
+        J->>D: job done (report_id) or error (code)
+        loop HTMX polling every 2 seconds
             U->>A: GET /analyses/{job_id}
-            A-->>U: stato, poi il report
+            A-->>U: status, then the report
         end
     end
 ```
 
-Per l'MVP il worker è un `BackgroundTasks` di FastAPI nello stesso processo. Se servirà, nella Fase 9 si passerà a una coda vera (per esempio `arq` con Redis), senza cambiare i servizi.
+For the MVP the worker is a FastAPI `BackgroundTasks` in the same process. If needed, in Phase 9 it will move to a real queue (for example `arq` with Redis), without changing the services.
 
-## 3. Schema dei dati (bozza, Fase 2.6)
+## 3. Data schema (final, Phase 5)
 
-Diventa definitivo nella Fase 5, con modelli SQLAlchemy e una migrazione Alembic. Rispetto alla roadmap (punto 5.2) ci sono due tabelle in più:
-- `transcripts`, per RNF-11: il transcript si scarica una volta e si riusa per altre lingue e versioni del prompt;
-- `analysis_jobs`, per la Fase 6.
+Drafted in Phase 2.6, made final in Phase 5 with the SQLAlchemy models ([app/db/models.py](../app/db/models.py)) and the first Alembic migration. Compared with the roadmap (item 5.2) there are three extra tables:
+- `transcripts`, for RNF-11: the transcript is downloaded once and reused for other languages and prompt versions;
+- `sessions`, added in Phase 5: login sessions for the CLI now and for the web cookies in Phase 6;
+- `analysis_jobs`, for Phase 6: it will come with its own migration.
+
+All datetimes are UTC, stored as `DATETIME(6)` on MySQL (microseconds, so history entries have a stable order).
+
+Full reference of the implemented database (ER and logical schema, column details, sample rows): [database.md](database.md).
 
 ```mermaid
 erDiagram
-    users ||--o{ user_reports : "ha nello storico"
-    reports ||--o{ user_reports : "compare in"
-    videos ||--o{ transcripts : "ha"
-    videos ||--o{ reports : "ha"
-    users ||--o{ analysis_jobs : "avvia"
-    reports |o--o{ analysis_jobs : "produce"
+    users ||--o{ user_reports : "has in history"
+    users ||--o{ sessions : "logs in with"
+    reports ||--o{ user_reports : "appears in"
+    videos ||--o{ transcripts : "has"
+    videos ||--o{ reports : "has"
+    users ||--o{ analysis_jobs : "starts"
+    reports |o--o{ analysis_jobs : "produces"
 
     users {
         bigint id PK
@@ -187,14 +195,21 @@ erDiagram
         varchar password_hash "Argon2"
         datetime created_at
     }
+    sessions {
+        bigint id PK
+        bigint user_id FK
+        char token_hash UK "SHA-256 of the token"
+        datetime created_at
+        datetime expires_at
+    }
     videos {
         bigint id PK
-        char youtube_id UK "11 caratteri"
+        char youtube_id UK "11 characters"
         varchar title
         varchar channel
         text description
         int duration_seconds
-        datetime published_at
+        varchar published_at "as given by YouTube"
         varchar thumbnail_url
         datetime fetched_at
     }
@@ -209,10 +224,10 @@ erDiagram
     reports {
         bigint id PK
         bigint video_id FK
-        char language "it o en"
+        char language "it or en"
         varchar prompt_version
         varchar model
-        json report "JSON canonico"
+        json report "canonical JSON"
         int input_tokens
         int output_tokens
         decimal cost_usd
@@ -238,13 +253,14 @@ erDiagram
     }
 ```
 
-| Tabella | Vincoli e indici | Note |
+| Table | Constraints and indexes | Notes |
 | --- | --- | --- |
-| `users` | `UNIQUE(email)` | Solo email e hash della password (RNF-8). |
-| `videos` | `UNIQUE(youtube_id)` | Metadati della Data API, aggiornabili. |
-| `transcripts` | `UNIQUE(video_id, language_code, is_generated)` | `segments` in JSON: il transcript serve solo intero, non si interroga riga per riga. |
-| `reports` | `UNIQUE(video_id, language, prompt_version)` | È la chiave della cache (RF-12). Il report è un documento JSON; token e costo stanno anche in colonne per statistiche e limiti. |
-| `user_reports` | `UNIQUE(user_id, report_id)`, indice `(user_id, requested_at)` | Una voce per coppia utente-report: una nuova richiesta aggiorna `requested_at`. Eliminare dallo storico (RF-13) cancella la voce, non il report. La ricerca per titolo passa da `reports` e `videos`. |
-| `analysis_jobs` | indici `(user_id, created_at)` e `(youtube_id, language, status)` | Il limite giornaliero (RNF-7) conta i job nuovi dell'utente nelle ultime 24 ore; i report presi dalla cache non creano job. Il secondo indice trova un job già in corso per lo stesso video, così due richieste contemporanee non lo elaborano due volte. |
+| `users` | `UNIQUE(email)` | Only email and password hash (RNF-8). |
+| `sessions` | `UNIQUE(token_hash)`, index `user_id` | Only the hash of the token: a copy of the database gives no valid sessions. Expired rows are deleted at every login. Deleting a user deletes their sessions and history (`ON DELETE CASCADE`). |
+| `videos` | `UNIQUE(youtube_id)` | Data API metadata, can be updated. |
+| `transcripts` | `UNIQUE(video_id, language_code, is_generated)` | `segments` as JSON: the transcript is only needed whole, it is not queried row by row. The video row is created with the transcript (it comes before the report) and filled in when the report is saved. |
+| `reports` | `UNIQUE(video_id, language, prompt_version)` | This is the cache key (RF-12). The report is a JSON document; tokens and cost are also stored in columns for statistics and limits. |
+| `user_reports` | `UNIQUE(user_id, report_id)`, index `(user_id, requested_at)` | One entry per user-report pair: a new request updates `requested_at`. Deleting from the history (RF-13) deletes the entry, not the report. Search by title goes through `reports` and `videos`. |
+| `analysis_jobs` (Phase 6) | indexes `(user_id, created_at)` and `(youtube_id, language, status)` | The daily limit (RNF-7) counts the user's new jobs in the last 24 hours; reports taken from the cache do not create jobs. The second index finds a job already running for the same video, so two simultaneous requests do not process it twice. |
 
-**Perché JSON nel database e non una tabella per sezione.** Il report si legge e si scrive sempre intero, e il suo formato cambierà con le versioni del prompt. MySQL 8 ha un tipo `JSON` nativo e validato. Le colonne interrogate davvero (lingua, versione, token, costo, date) restano colonne normali.
+**Why JSON in the database and not a table per section.** The report is always read and written whole, and its format will change with the prompt versions. MySQL 8 has a native, validated `JSON` type. The columns that are actually queried (language, version, tokens, cost, dates) stay regular columns.
