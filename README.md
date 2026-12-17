@@ -26,6 +26,15 @@ Each phase has a page in [`docs/phases/`](docs/phases/) and a git tag. The full 
 
 Requires [uv](https://docs.astral.sh/uv/) (it installs Python 3.12 for you).
 
+To see the site in the browser with one command (Docker Desktop needed):
+
+```bash
+scripts/start.sh             # uv sync, MySQL, migrations, web server, opens http://127.0.0.1:8000/
+scripts/stop.sh              # stops the web server and MySQL (data kept; --wipe deletes them)
+```
+
+`start.sh` also takes `--port <n>` and `--no-browser`. Ctrl+C stops the web server only. Step by step:
+
 ```bash
 uv sync                      # create .venv and install dependencies
 cp .env.example .env         # then set OPENAI_API_KEY and the MySQL passwords

@@ -666,3 +666,10 @@
 - When YouTube unblocks the IP: the exit criterion with a real video, as a new user, together with the checks of Phases 3-6.
 - Review "What I learned" in `docs/phases/07-web-frontend.md`.
 - Commit and tag `v0.7`.
+
+## Start and stop scripts
+
+- `scripts/start.sh`: `uv sync`, checks `.env` (created from `.env.example` if missing, warning if `OPENAI_API_KEY` is empty), starts Docker Desktop if needed, `docker compose up -d db`, waits for the MySQL healthcheck, `alembic upgrade head`, starts uvicorn with `--reload` and opens the browser when the site answers. Options `--port <n>` and `--no-browser`; fails if the port is busy.
+- `scripts/stop.sh`: stops the web server on the port (`PORT`, default 8000) and MySQL with `docker compose down`; `--wipe` also deletes the volume, after a confirmation.
+- Checked: start on port 8765 → `GET /` 200, migrations applied; stop → server down, container removed. No calls to OpenAI or YouTube.
+- README: quick start with the two scripts.
