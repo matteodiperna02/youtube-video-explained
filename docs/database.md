@@ -1,6 +1,6 @@
 # Database
 
-Reference for the MySQL database added in Phase 5 and extended in Phase 6 (`analysis_jobs`): conceptual (ER) schema, logical schema, physical details and sample rows of every table. How it was built and why is in [phases/05-mysql-accounts.md](phases/05-mysql-accounts.md) and [phases/06-web-api.md](phases/06-web-api.md); how to open a shell and run queries is in the [README](../README.md#querying-the-database).
+Reference for the MySQL database added in Phase 5 and extended in Phase 6 (`analysis_jobs`), after Phase 7 (`users.avatar_file`) and by the analysis log (`analysis_runs`, `llm_calls`, `llm_call_payloads`, [section 4.1](#41-analysis-log-todo-item-1)): conceptual (ER) schema, logical schema, physical details and sample rows of every table. How it was built and why is in [phases/05-mysql-accounts.md](phases/05-mysql-accounts.md) and [phases/06-web-api.md](phases/06-web-api.md); how to open a shell and run queries is in the [README](../README.md#querying-the-database).
 
 ## 1. Overview
 
@@ -12,7 +12,7 @@ Reference for the MySQL database added in Phase 5 and extended in Phase 6 (`anal
 | Databases | `yve` (development), `yve_test` (tests, reset by every MySQL test run) |
 | Application user | `yve_app`: all rights on `yve` and `yve_test` only, never root |
 | Schema source | SQLAlchemy models in [app/db/models.py](../app/db/models.py) |
-| Migrations | Alembic, [app/db/migrations/versions/](../app/db/migrations/versions/); revisions `386a8b08dd4e` (initial schema, Phase 5) and `9eebcf9085e6` (`analysis_jobs`, Phase 6, current) |
+| Migrations | Alembic, [app/db/migrations/versions/](../app/db/migrations/versions/); revisions `386a8b08dd4e` (initial schema, Phase 5), `9eebcf9085e6` (`analysis_jobs`, Phase 6), `5c1f0e2a7b3d` (`users.avatar_file`, Phase 7c) and `7d4e2b9c1a6f` (analysis log, current) |
 | Access from code | [app/db/repositories.py](../app/db/repositories.py), chosen by [app/services/backend.py](../app/services/backend.py) when `DATABASE_URL` is set |
 
 The same models also run on in-memory SQLite in the fast tests. The only differences: `BIGINT` keys become `INTEGER` (SQLite auto-increments only `INTEGER PRIMARY KEY`) and `DATETIME(6)` becomes SQLite's text datetime.
@@ -108,7 +108,20 @@ user_reports (id PK, user_id FK → users, report_id FK → reports, requested_a
               UQ (user_id, report_id)
 analysis_jobs (id PK, user_id FK → users, youtube_id, language, status, error_code,
               report_id FK → reports (nullable), created_at, updated_at)
+analysis_runs (id PK, source, user_id FK → users (nullable), job_id FK → analysis_jobs
+              (nullable), youtube_id, video_title, video_duration_seconds, language,
+              prompt_version, model, reasoning_effort, app_version, status, error_code,
+              error_detail, path, chunks, report_id FK → reports (nullable), calls,
+              input_tokens, output_tokens, cost_usd, started_at, finished_at, duration_ms)
+llm_calls    (id PK, run_id FK → analysis_runs (nullable), seq, step, chunk_index, attempt,
+              model, response_model, reasoning_effort, max_output_tokens, output_schema,
+              status, error, response_id, input_tokens, cached_input_tokens, output_tokens,
+              reasoning_tokens, cost_usd, started_at, finished_at, duration_ms)
+llm_call_payloads (call_id PK FK → llm_calls, system_prompt, user_prompt, response_text,
+              created_at)
 ```
+
+The three log tables are described in [section 4.1](#41-analysis-log-todo-item-1); the diagram below shows the tables of the application data.
 
 ```mermaid
 erDiagram
@@ -287,18 +300,90 @@ Indexes:
 
 Reports taken from the cache create no job, so they do not count toward the limit. At startup the web server marks the jobs left `queued` or `running` by a stopped process as `error` / `job_interrupted`.
 
+### 4.1 Analysis log (TODO item 1)
+
+Written by [app/services/llm_log.py](../app/services/llm_log.py) and `SqlLlmLog` in [app/db/repositories.py](../app/db/repositories.py); read with `python main.py logs`. Plan and decisions: [PLAN-1-llm-log.md](plan_files/PLAN-1-llm-log.md).
+
+```mermaid
+erDiagram
+    users |o--o{ analysis_runs : "user_id (SET NULL)"
+    analysis_jobs |o--o{ analysis_runs : "job_id (SET NULL)"
+    reports |o--o{ analysis_runs : "report_id (SET NULL)"
+    analysis_runs |o--o{ llm_calls : "run_id (CASCADE)"
+    llm_calls ||--o| llm_call_payloads : "call_id (CASCADE)"
+```
+
+- An **analysis run** is one request to analyze a video: from the CLI or the web, new, served from the cache, or failed. A web request that is refused before any work (bad link, daily limit) or that joins a job already active is not a run.
+- An **LLM call** is one request sent to OpenAI. Retries and answers refused by our validation are calls too, so the sums of `llm_calls` are the real spending; `reports.cost_usd` is only the cost of the answers that made the report.
+- The texts (prompts contain the transcript) are in `llm_call_payloads`, so the analytics queries never read them and the retention deletes them while the numbers stay.
+
+#### `analysis_runs`
+
+| Column | Type | Description |
+| --- | --- | --- |
+| `id` | `CHAR(36)` PK | UUID4. Its first 8 characters appear in the CLI log lines (`[run 1a2b3c4d]`) and in `logs`. |
+| `source` | `VARCHAR(8)` | `cli` or `web`. |
+| `user_id` | `BIGINT` FK → `users.id`, `ON DELETE SET NULL` *null* | Who asked; *null* from the CLI without login. |
+| `job_id` | `CHAR(36)` FK → `analysis_jobs.id`, `ON DELETE SET NULL` *null* | The web job; *null* from the CLI and for web reports served from the cache. |
+| `youtube_id` | `CHAR(11)` *null* | *null* when the link was not valid. |
+| `video_title`, `video_duration_seconds` | `VARCHAR(500)`, `INT` *null* | Copies: the `videos` row may not exist (error before the metadata). |
+| `language` | `CHAR(2)` | Summary language. |
+| `prompt_version`, `model`, `reasoning_effort`, `app_version` | `VARCHAR` | Configuration at the start of the run. |
+| `status` | `VARCHAR(16)` | `running`, then `done`, `cached` or `error`. |
+| `error_code`, `error_detail` | `VARCHAR(32)`, `TEXT` *null* | Domain error code and technical detail; `internal_error` + the exception for a bug. |
+| `path`, `chunks` | `VARCHAR(16)`, `INT` *null* | `single` or `map_reduce`, number of chunks; *null* from the cache. |
+| `report_id` | `BIGINT` FK → `reports.id`, `ON DELETE SET NULL` *null* | Report produced or served. |
+| `calls`, `input_tokens`, `output_tokens`, `cost_usd` | `INT`, `INT`, `INT`, `DECIMAL(10,6)` | Totals of the run's calls, updated in SQL at every call (also calls that end after the run failed). `cost_usd` is *null* if a call had no known price. |
+| `started_at`, `finished_at`, `duration_ms` | `DATETIME(6)`, `DATETIME(6)` *null*, `INT` *null* | `finished_at` is *null* while running. |
+
+Indexes: `ix_analysis_runs_user_id_started_at` (analytics of one user, TODO item 5; also serves the FK), `ix_analysis_runs_youtube_id_language`, `ix_analysis_runs_status_started_at`, `ix_analysis_runs_job_id`, `ix_analysis_runs_report_id`.
+
+#### `llm_calls`
+
+| Column | Type | Description |
+| --- | --- | --- |
+| `id` | `BIGINT` PK | |
+| `run_id` | `CHAR(36)` FK → `analysis_runs.id`, `ON DELETE CASCADE` *null* | *null* for a manual call outside an analysis (`python -m app.utils.call_llm`). |
+| `seq` | `INT` | Order in the run, from 1. |
+| `step` | `VARCHAR(32)` | `summarize_whole`, `summarize_low_speech`, `map`, `combine`, `manual`. |
+| `chunk_index` | `INT` *null* | Chunk of the Map step, from 0 (`logs show` prints it from 1). |
+| `attempt` | `INT` | From 1, counted per (run, step, chunk): PocketFlow does not track it in the parallel Map step. |
+| `model`, `response_model` | `VARCHAR(64)` | Requested model and the dated snapshot that answered. |
+| `reasoning_effort`, `max_output_tokens`, `output_schema` | | Request parameters; `output_schema` is `Summary` or `ChunkNotes`. |
+| `status` | `VARCHAR(16)` | `ok`, `rejected` (refused by our validation and retried), `incomplete`, `refused`, `api_error`. |
+| `error` | `TEXT` *null* | Reason: validation message, `incomplete_details`, exception. |
+| `response_id` | `VARCHAR(128)` *null* | OpenAI response id, to find the call in the provider's dashboard. |
+| `input_tokens`, `cached_input_tokens`, `output_tokens`, `reasoning_tokens` | `INT` | Cached tokens are part of the input, reasoning tokens part of the output. |
+| `cost_usd` | `DECIMAL(10,6)` *null* | Cached input at its own price; *null* for an unknown model or an API error. |
+| `started_at`, `finished_at`, `duration_ms` | `DATETIME(6)`, `DATETIME(6)`, `INT` | |
+
+Indexes: `ix_llm_calls_run_id_seq` (the calls of a run in order; also serves the FK), `ix_llm_calls_started_at`.
+
+#### `llm_call_payloads`
+
+| Column | Type | Description |
+| --- | --- | --- |
+| `call_id` | `BIGINT` PK, FK → `llm_calls.id`, `ON DELETE CASCADE` | 1:1 with the call. |
+| `system_prompt`, `user_prompt` | `MEDIUMTEXT` | Exactly what was sent. `MEDIUMTEXT` (16 MB): the user prompt holds the transcript and `TEXT` stops at 64 KB. |
+| `response_text` | `MEDIUMTEXT` *null* | Raw answer (the JSON of the structured output, also when rejected; the refusal text); *null* with `api_error`. |
+| `created_at` | `DATETIME(6)` | Index `ix_llm_call_payloads_created_at`, for the retention. |
+
+Rows are not written with `LLM_LOG_PAYLOADS=false`, and are deleted after `LLM_LOG_PAYLOAD_DAYS` (default 30) at web server start or with `python main.py logs purge`. With `LLM_LOG=false` none of the three tables is written. Next to the database, every analysis is also a Markdown file in `app/logs/` (`LOGS_DIR`, see [architecture.md, section 2.3](architecture.md#23-analysis-log-todo-item-1)); without MySQL those files are the whole log.
+
 ### `alembic_version`
 
-Managed by Alembic: one row with the revision the schema is at (`9eebcf9085e6`). Never edit it by hand.
+Managed by Alembic: one row with the revision the schema is at (`7d4e2b9c1a6f`). Never edit it by hand.
 
 ### Referential actions
 
 | Deleted row | Effect |
 | --- | --- |
-| a user | their sessions, history entries and jobs are deleted; reports stay (they are a shared cache) |
+| a user | their sessions, history entries and jobs are deleted; reports stay (they are a shared cache); their analysis runs stay, with `user_id` *null* (the spending is still counted) |
 | a video | its transcripts and reports are deleted, and with the reports the history entries that point to them; the jobs stay, with `report_id` set to *null* |
 | a report | the history entries that point to it are deleted; the jobs that produced it keep their status, with `report_id` *null* |
 | a history entry (`forget <id>`) | nothing else: the report stays in the cache for other users |
+| a job or a report | the analysis runs that point to it stay, with `job_id` / `report_id` *null* |
+| an analysis run | its LLM calls and their payloads are deleted |
 
 ### Who writes each table
 
@@ -311,6 +396,9 @@ Managed by Alembic: one row with the revision the schema is at (`9eebcf9085e6`).
 | `reports` | `SqlReportStore.save` | `SaveReport` node, after a new summary |
 | `user_reports` | `SqlHistoryStore.add`, `HistoryRepository.remove` | `SaveReport` for new and cached reports of a logged-in user; a cached report asked from the web (`JobService.submit`); `forget` and `DELETE /api/history/{id}` |
 | `analysis_jobs` | `JobRepository` | `POST /api/analyses` on a cache miss (`queued`); the worker (`running`, `done`, `error`); web server startup (`job_interrupted`) |
+| `analysis_runs` | `SqlLlmLog.start_run`, `finish_run`, `record_call` (totals) | `analyze_async` (CLI and web worker) at the start and at the end; `JobService.submit` for a web report served from the cache |
+| `llm_calls` | `SqlLlmLog.record_call`, `mark_rejected` | every request in `app/utils/call_llm.py`; a node whose validation refuses the answer |
+| `llm_call_payloads` | `SqlLlmLog.record_call`, `purge_payloads` | with the call (if `LLM_LOG_PAYLOADS`); deleted at web server start and by `logs purge` |
 
 ## 5. Sample data
 

@@ -44,6 +44,7 @@ from app.db.stores import (
     TranscriptStore,
     report_key,
 )
+from app.services.llm_log import mark_rejected, note_video
 from app.utils.call_llm import acall_llm_structured, call_llm_structured
 from app.utils.chunking import chunk_transcript, format_timestamp, snap_to_marker
 from app.utils.language import foreign_script_words
@@ -82,6 +83,16 @@ def _youtube_fallback(exc: Exception):
     if isinstance(exc, AnalysisError):
         raise exc
     raise AnalysisError("youtube_unavailable", detail=repr(exc)) from exc
+
+
+def _accepted(usage: Usage, check):
+    """Run the validation of an answer; if it refuses it, mark the call `rejected` in
+    the analysis log (its tokens were paid) and re-raise, so PocketFlow retries."""
+    try:
+        return check()
+    except ValueError as e:
+        mark_rejected(usage.call_id, str(e))
+        raise
 
 
 def _check_duration(seconds: int | None, max_seconds: int) -> None:
@@ -148,6 +159,7 @@ class FetchMetadata(Node):
         _check_duration(video.duration_seconds, self.max_video_seconds)
         shared["video"] = video
         shared["metadata_source"] = "oembed"  # YouTube Data API: open point
+        note_video(video.title)  # names the analysis log file
         logger.info("Title: %s", video.title)
 
 
@@ -267,8 +279,12 @@ class SummarizeWhole(Node):
         system = SYSTEM.format(language=LANGUAGE_NAMES[data["language"]])
         if self.cur_retry:
             logger.info("Summary attempt %d", self.cur_retry + 1)
-        summary, usage = call_llm_structured(prompt, Summary, system=system)
-        return validate_summary(summary, chunk.markers, data["low_speech"]), usage
+        step = "summarize_low_speech" if data["low_speech"] else "summarize_whole"
+        summary, usage = call_llm_structured(prompt, Summary, system=system, step=step)
+        summary = _accepted(
+            usage, lambda: validate_summary(summary, chunk.markers, data["low_speech"])
+        )
+        return summary, usage
 
     def exec_fallback(self, prep_res, exc):
         raise AnalysisError("summary_failed", detail=repr(exc)) from exc
@@ -358,8 +374,11 @@ class SummarizeChunks(BatchNode):
     def exec(self, item):
         if self.cur_retry:
             logger.info("Chunk %d attempt %d", item["chunk"].index, self.cur_retry + 1)
-        notes, usage = call_llm_structured(item["prompt"], ChunkNotes, system=item["system"])
-        return validate_notes(notes, item["chunk"]), usage
+        chunk: Chunk = item["chunk"]
+        notes, usage = call_llm_structured(
+            item["prompt"], ChunkNotes, system=item["system"], step="map", chunk_index=chunk.index
+        )
+        return _accepted(usage, lambda: validate_notes(notes, chunk)), usage
 
     def exec_fallback(self, prep_res, exc):
         raise AnalysisError("summary_failed", detail=repr(exc)) from exc
@@ -381,11 +400,16 @@ class SummarizeChunksParallel(AsyncParallelBatchNode):
         return [{**item, "semaphore": semaphore} for item in _chunk_items(shared)]
 
     async def exec_async(self, item):
+        chunk: Chunk = item["chunk"]
         async with item["semaphore"]:
             notes, usage = await acall_llm_structured(
-                item["prompt"], ChunkNotes, system=item["system"]
+                item["prompt"],
+                ChunkNotes,
+                system=item["system"],
+                step="map",
+                chunk_index=chunk.index,
             )
-        return validate_notes(notes, item["chunk"]), usage
+        return _accepted(usage, lambda: validate_notes(notes, chunk)), usage
 
     async def exec_fallback_async(self, prep_res, exc):
         raise AnalysisError("summary_failed", detail=repr(exc)) from exc
@@ -452,12 +476,16 @@ class CombineSummary(Node):
         system = SYSTEM.format(language=LANGUAGE_NAMES[data["language"]])
         if self.cur_retry:
             logger.info("Combine attempt %d", self.cur_retry + 1)
-        summary, usage = call_llm_structured(prompt, Summary, system=system)
+        summary, usage = call_llm_structured(prompt, Summary, system=system, step="combine")
         # Valid starts are the starts of the notes' sections (already snapped to markers).
         markers = sorted({s.start_seconds for n in notes for s in n.sections})
-        summary = validate_summary(summary, markers, low_speech=False)
-        check_coverage(summary, chunks)
-        return summary, usage
+
+        def check():
+            valid = validate_summary(summary, markers, low_speech=False)
+            check_coverage(valid, chunks)
+            return valid
+
+        return _accepted(usage, check), usage
 
     def exec_fallback(self, prep_res, exc):
         raise AnalysisError("summary_failed", detail=repr(exc)) from exc

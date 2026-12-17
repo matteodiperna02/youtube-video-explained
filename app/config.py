@@ -11,6 +11,16 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 load_dotenv(PROJECT_ROOT / ".env")
 
 
+def _path(value: str) -> Path:
+    """Relative paths start from the project root, not from the current folder."""
+    path = Path(value)
+    return path if path.is_absolute() else PROJECT_ROOT / path
+
+
+def _flag(name: str, default: str) -> bool:
+    return os.getenv(name, default).lower() in ("1", "true", "yes")
+
+
 @dataclass(frozen=True)
 class Settings:
     llm_model: str
@@ -28,12 +38,16 @@ class Settings:
     daily_analysis_limit: int = 20  # new analyses per user in 24 hours (RNF-7); cache is free
     max_concurrent_jobs: int = 2  # analyses running at the same time in the web server
     cookie_secure: bool = False  # True in production (HTTPS): cookies only over HTTPS
+    # TODO item 1: log of every analysis and every LLM call (app/services/llm_log.py).
+    llm_log: bool = True
+    llm_log_payloads: bool = True  # also keep system prompt, user prompt and response
+    llm_log_payload_days: int = 30  # prompts and responses older than this are deleted
+    # One Markdown file per analysis, in the backend's logs/ folder (None: no files).
+    logs_dir: Path | None = None
 
     @classmethod
     def from_env(cls) -> "Settings":
-        data_dir = Path(os.getenv("DATA_DIR", "data"))
-        if not data_dir.is_absolute():
-            data_dir = PROJECT_ROOT / data_dir
+        data_dir = _path(os.getenv("DATA_DIR", "data"))
         return cls(
             llm_model=os.getenv("LLM_MODEL", "gpt-5.4-mini"),
             llm_reasoning_effort=os.getenv("LLM_REASONING_EFFORT") or None,
@@ -47,5 +61,9 @@ class Settings:
             session_days=int(os.getenv("SESSION_DAYS", "30")),
             daily_analysis_limit=int(os.getenv("DAILY_ANALYSIS_LIMIT", "20")),
             max_concurrent_jobs=int(os.getenv("MAX_CONCURRENT_JOBS", "2")),
-            cookie_secure=os.getenv("COOKIE_SECURE", "false").lower() in ("1", "true", "yes"),
+            cookie_secure=_flag("COOKIE_SECURE", "false"),
+            llm_log=_flag("LLM_LOG", "true"),
+            llm_log_payloads=_flag("LLM_LOG_PAYLOADS", "true"),
+            llm_log_payload_days=int(os.getenv("LLM_LOG_PAYLOAD_DAYS", "30")),
+            logs_dir=_path(os.getenv("LOGS_DIR", "app/logs")),
         )

@@ -1,42 +1,42 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
 {% block main_class %}narrow{% endblock %}
-{% block title %}Analyze a video{% endblock %}
+{% block title %}{{ _("Analyze a video") }}{% endblock %}
 {% block content %}
 {% if welcome %}
-<p class="notice success" role="status">{{ icon("check") }} <span>Your account is ready. Paste the link of a YouTube video below to get your first report.</span></p>
+<p class="notice success" role="status">{{ icon("check") }} <span>{{ _("Your account is ready. Paste the link of a YouTube video below to get your first report.") }}</span></p>
 {% endif %}
 
 <section class="analyze-panel" aria-labelledby="analyze-title">
   <hgroup>
-    <h1 id="analyze-title">Analyze a video</h1>
-    <p>Paste a YouTube link: you get an overview, key points, sections with timestamps and conclusions.</p>
+    <h1 id="analyze-title">{{ _("Analyze a video") }}</h1>
+    <p>{{ _("Paste a YouTube link: you get an overview, key points, sections with timestamps and conclusions.") }}</p>
   </hgroup>
 
   <form method="post" action="/analyze" class="analyze" data-busy>
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <label for="url">YouTube link</label>
+    <label for="url">{{ _("YouTube link") }}</label>
     <div class="url-row">
       <div class="url-field">
         {{ icon("link", 18, "field-icon") }}
         <input id="url" name="url" type="text" inputmode="url" autocomplete="off" spellcheck="false" required
                placeholder="https://www.youtube.com/watch?v=…" value="{{ url }}"
                {% if error %}aria-invalid="true" aria-describedby="url-error"{% else %}aria-describedby="url-help"{% endif %}
-               {% if not recent or error %}autofocus{% endif %} data-url-preview="#url-preview">
+               autofocus data-url-preview="#url-preview">
       </div>
-      <button type="submit" {% if remaining <= 0 %}aria-describedby="quota"{% endif %}>Analyze</button>
+      <button type="submit" {% if remaining <= 0 %}aria-describedby="quota"{% endif %}>{{ _("Analyze") }}</button>
     </div>
     {% if error %}
-    <small id="url-error" class="field-error" role="alert">{{ icon("alert", 16) }} {{ error }}</small>
+    <small id="url-error" class="field-error" role="alert">{{ icon("alert", 16) }} {{ _(error) }}</small>
     {% else %}
-    <small id="url-help">Links from youtube.com, youtu.be, Shorts and live videos that have ended. Up to {{ max_hours }} hours.</small>
+    <small id="url-help">{{ _("Links from youtube.com, youtu.be, Shorts and live videos that have ended. Up to {hours} hours.", hours=max_hours) }}</small>
     {% endif %}
     <div id="url-preview" class="url-preview" hidden aria-live="polite"></div>
 
     <fieldset class="segmented">
-      <legend>Summary language</legend>
+      <legend>{{ _("Summary language") }}</legend>
       {% for code, name in languages.items() %}
-      <label><input type="radio" name="language" value="{{ code }}" {% if code == language %}checked{% endif %}> {{ name }}</label>
+      <label lang="{{ code }}"><input type="radio" name="language" value="{{ code }}" {% if code == language %}checked{% endif %}> {{ name }}</label>
       {% endfor %}
     </fieldset>
 
@@ -44,28 +44,14 @@
       <meter min="0" max="{{ limit }}" value="{{ remaining }}" low="{{ (limit * 0.2) | round(0, 'ceil') }}" optimum="{{ limit }}" aria-hidden="true"></meter>
       <span>
         {% if remaining > 0 %}
-        {{ remaining }} of {{ limit }} new analyses left in the next 24 hours.
+        {{ _("{remaining} of {limit} new analyses left in the next 24 hours.", remaining=remaining, limit=limit) }}
         {% else %}
-        You used your {{ limit }} new analyses for the last 24 hours.
+        {{ _("You used your {limit} new analyses for the last 24 hours.", limit=limit) }}
         {% endif %}
-        Videos already analyzed by anyone open at once and do not count.
+        {{ _("Videos already analyzed by anyone open at once and do not count.") }}
       </span>
     </p>
   </form>
 </section>
 
-<section aria-labelledby="recent-title" class="recent">
-  <div class="section-head">
-    <h2 id="recent-title">Recent videos</h2>
-    {% if recent %}<a href="/history">All your videos {{ icon("arrow-right", 16) }}</a>{% endif %}
-  </div>
-  {% if recent %}
-  {% with entries = recent %}{% include "_video_list.html" %}{% endwith %}
-  {% else %}
-  <div class="empty">
-    {{ icon("history", 32) }}
-    <p>The videos you analyze will appear here.</p>
-  </div>
-  {% endif %}
-</section>
 {% endblock %}

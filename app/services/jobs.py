@@ -18,14 +18,17 @@ the web server runs as one process (Phase 9 may move jobs to a real queue).
 
 import logging
 import threading
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import timedelta
 
+from app import APP_VERSION
 from app.config import Settings
 from app.core.errors import AnalysisError
 from app.core.prompts import PROMPT_VERSION
 from app.db.models import AnalysisJob, utcnow
+from app.services import llm_log
 from app.services.analysis import analyze
 from app.services.backend import Backend
 from app.utils.youtube import parse_video_url
@@ -61,9 +64,11 @@ class JobService:
         """Raises AnalysisError: `invalid_url`, `unsupported_url` or `daily_limit`."""
         youtube_id = parse_video_url(url)  # no network: rejects bad links before any job
 
+        t0 = time.perf_counter()
         cached = self.backend.report_store.get(youtube_id, language, PROMPT_VERSION)
         if cached is not None:
             self.backend.history_store.add(user_id, cached.id)
+            self._log_cached(user_id, youtube_id, language, cached.id, cached.report, t0)
             return Submission(youtube_id, language, report_id=int(cached.id), report=cached.report)
 
         active = self.jobs.find_active(user_id, youtube_id, language)
@@ -77,6 +82,28 @@ class JobService:
         job = self.jobs.create(user_id, youtube_id, language)
         logger.info("Job %s created: %s (%s) for user %s", job.id, youtube_id, language, user_id)
         return Submission(youtube_id, language, job=job, created=True)
+
+    def _log_cached(self, user_id, youtube_id, language, report_id, report, t0) -> None:
+        """A report served from the cache never reaches `analyze`: its run is written
+        here (0 LLM calls), so the analysis log counts it too (TODO items 1 and 5)."""
+        llm_log.record_run(
+            self.backend.llm_log,
+            llm_log.RunStart(
+                source="web",
+                language=language,
+                model=self.settings.llm_model,
+                reasoning_effort=self.settings.llm_reasoning_effort,
+                prompt_version=PROMPT_VERSION,
+                app_version=APP_VERSION,
+                user_id=user_id,
+                youtube_id=youtube_id,
+            ),
+            "cached",
+            duration_ms=round((time.perf_counter() - t0) * 1000),
+            report_id=str(report_id),
+            video_title=report["video"].get("title"),
+            video_duration_seconds=report["video"].get("duration_seconds"),
+        )
 
     def remaining_today(self, user_id: int) -> int:
         """New analyses the user can still start in the next 24 hours (RNF-7)."""
@@ -110,6 +137,8 @@ class JobService:
                     user_id=job.user_id,
                     settings=self.settings,
                     backend=self.backend,
+                    source="web",
+                    job_id=job_id,
                 )
             except AnalysisError as e:
                 logger.info("Job %s failed: %s (%s)", job_id, e.code, e.detail)

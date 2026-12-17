@@ -1,14 +1,14 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
-{% block title %}{{ title }}{% endblock %}
+{% block title %}{{ _(title) }}{% endblock %}
 {% block content %}
 <article class="auth error-page">
   <span class="error-icon">{{ icon("alert", 32) }}</span>
-  <h1>{{ title }}</h1>
-  <p>{{ message }}</p>
+  <h1>{{ _(title) }}</h1>
+  <p>{{ _(message) }}</p>
   <p class="actions">
-    <a href="/" role="button">Back to the home page</a>
-    {% if user %}<a href="/history" role="button" class="secondary outline">Your videos</a>{% endif %}
+    <a href="/" role="button">{{ _("Back to the home page") }}</a>
+    {% if user %}<a href="/history" role="button" class="secondary outline">{{ _("Your videos") }}</a>{% endif %}
   </p>
 </article>
 {% endblock %}

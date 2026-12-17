@@ -24,6 +24,7 @@ LABELS = {
         "low_speech": "Il video contiene poco parlato: il riassunto è breve.",
         "generated": "Generato con",
         "contents": "Indice",
+        "play_from_here": "riproduci da qui",
     },
     "en": {
         "channel": "Channel",
@@ -39,6 +40,7 @@ LABELS = {
         "low_speech": "The video contains little speech: the summary is short.",
         "generated": "Generated with",
         "contents": "Contents",
+        "play_from_here": "play from here",
     },
 }
 

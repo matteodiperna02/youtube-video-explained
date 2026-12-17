@@ -5,6 +5,7 @@
 - `UserRepository`: users and login sessions, used by app/services/accounts.py.
 - `HistoryRepository`: what the user reads and changes in the history (RF-11, RF-13).
 - `JobRepository`: background analyses started from the web API (Phase 6).
+- `SqlLlmLog`: log of every analysis and every LLM call (app/services/llm_log.py).
 
 Every public method opens its own transaction: callers never handle sessions.
 """
@@ -22,6 +23,9 @@ from app.core.schemas import Segment, Transcript, VideoInfo
 from app.db.database import transaction
 from app.db.models import (
     AnalysisJob,
+    AnalysisRun,
+    LlmCall,
+    LlmCallPayload,
     ReportRow,
     Session,
     TranscriptRow,
@@ -31,6 +35,7 @@ from app.db.models import (
     utcnow,
 )
 from app.db.stores import StoredReport
+from app.services.llm_log import PAYLOAD_KEYS, CallId, CallRecord, RunOutcome, RunStart
 
 
 def _get_or_create_video(db: DbSession, youtube_id: str) -> Video:
@@ -272,6 +277,25 @@ class UserRepository:
         with transaction(self.factory) as db:
             db.get(User, user_id).password_hash = password_hash
 
+    def get(self, user_id: int) -> User | None:
+        with self.factory() as db:
+            return db.get(User, user_id)
+
+    def set_avatar(self, user_id: int, avatar_file: str | None) -> str | None:
+        """Sets the profile picture and returns the previous file name, to delete it."""
+        with transaction(self.factory) as db:
+            user = db.get(User, user_id)
+            old, user.avatar_file = user.avatar_file, avatar_file
+            return old
+
+    def delete_other_sessions(self, user_id: int, keep_token_hash: str | None) -> int:
+        """Logs the user out everywhere else (after a password change)."""
+        query = delete(Session).where(Session.user_id == user_id)
+        if keep_token_hash:
+            query = query.where(Session.token_hash != keep_token_hash)
+        with transaction(self.factory) as db:
+            return db.execute(query).rowcount
+
     def create_session(self, user_id: int, token_hash: str, expires_at: datetime) -> None:
         with transaction(self.factory) as db:
             # Expired sessions are cleaned up at every login: no scheduled job needed.
@@ -365,3 +389,126 @@ class JobRepository:
                 .where(AnalysisJob.id == job_id)
                 .values(**values, updated_at=utcnow())
             )
+
+
+# --- Log of analyses and LLM calls (TODO item 1) -------------------------------------
+
+
+def _decimal(value: float | None) -> Decimal | None:
+    return None if value is None else Decimal(str(value))
+
+
+def _int_or_none(value: str | None) -> int | None:
+    return int(value) if value is not None and str(value).isdigit() else None
+
+
+def _row_dict(row) -> dict:
+    data = {c.key: getattr(row, c.key) for c in row.__table__.columns}
+    if data.get("cost_usd") is not None:
+        data["cost_usd"] = float(data["cost_usd"])
+    return data
+
+
+class SqlLlmLog:
+    """`analysis_runs`, `llm_calls`, `llm_call_payloads`. Errors are caught by the
+    callers in app/services/llm_log.py: here they are simply raised."""
+
+    def __init__(self, factory: sessionmaker[DbSession], payloads: bool = True):
+        self.factory = factory
+        self.payloads = payloads
+
+    def start_run(self, run_id: str, start: RunStart) -> None:
+        with transaction(self.factory) as db:
+            db.add(AnalysisRun(id=run_id, status="running", **vars(start)))
+
+    def finish_run(self, run_id: str, outcome: RunOutcome) -> None:
+        values = vars(outcome).copy()
+        values["report_id"] = _int_or_none(values["report_id"])
+        if values["video_title"]:
+            values["video_title"] = values["video_title"][:500]
+        if values["youtube_id"] is None:
+            del values["youtube_id"]  # keep the one written at the start
+        with transaction(self.factory) as db:
+            db.execute(update(AnalysisRun).where(AnalysisRun.id == run_id).values(**values))
+
+    def record_call(self, call: CallRecord) -> CallId | None:
+        fields = vars(call).copy()
+        payload = {k: fields.pop(k) for k in PAYLOAD_KEYS}
+        fields["cost_usd"] = _decimal(call.cost_usd)
+        with transaction(self.factory) as db:
+            row = LlmCall(**fields)
+            db.add(row)
+            db.flush()
+            if self.payloads:
+                db.add(LlmCallPayload(call_id=row.id, created_at=call.started_at, **payload))
+            if call.run_id is not None:
+                # Totals updated in SQL (no read-modify-write): concurrent Map calls and
+                # calls that end after the run failed are all counted.
+                cost = AnalysisRun.cost_usd
+                if call.cost_usd is None:
+                    new_cost = None
+                else:
+                    new_cost = cost + _decimal(call.cost_usd)  # NULL stays NULL
+                db.execute(
+                    update(AnalysisRun)
+                    .where(AnalysisRun.id == call.run_id)
+                    .values(
+                        calls=AnalysisRun.calls + 1,
+                        input_tokens=AnalysisRun.input_tokens + call.input_tokens,
+                        output_tokens=AnalysisRun.output_tokens + call.output_tokens,
+                        cost_usd=new_cost,
+                    )
+                )
+            return row.id
+
+    def mark_rejected(self, call_id: CallId, reason: str) -> None:
+        with transaction(self.factory) as db:
+            db.execute(
+                update(LlmCall)
+                .where(LlmCall.id == int(call_id))
+                .values(status="rejected", error=reason)
+            )
+
+    def purge_payloads(self, older_than: datetime) -> int:
+        with transaction(self.factory) as db:
+            result = db.execute(
+                delete(LlmCallPayload).where(LlmCallPayload.created_at < older_than)
+            )
+            return result.rowcount
+
+    def list_runs(
+        self, limit: int = 20, status: str | None = None, youtube_id: str | None = None
+    ) -> list[dict]:
+        query = select(AnalysisRun).order_by(AnalysisRun.started_at.desc()).limit(limit)
+        if status:
+            query = query.where(AnalysisRun.status == status)
+        if youtube_id:
+            query = query.where(AnalysisRun.youtube_id == youtube_id)
+        with self.factory() as db:
+            return [_row_dict(r) for r in db.scalars(query)]
+
+    def get_run(self, run_id: str) -> tuple[dict, list[dict]] | None:
+        """`run_id` may be a prefix (the 8 characters shown by `logs`), if unique."""
+        pattern = run_id.replace("%", "").replace("_", "") + "%"
+        with self.factory() as db:
+            runs = db.scalars(select(AnalysisRun).where(AnalysisRun.id.like(pattern)).limit(2))
+            runs = list(runs)
+            if len(runs) != 1:
+                return None
+            rows = db.execute(
+                select(LlmCall, LlmCallPayload)
+                .outerjoin(LlmCallPayload, LlmCallPayload.call_id == LlmCall.id)
+                .where(LlmCall.run_id == runs[0].id)
+                .order_by(LlmCall.seq)
+            )
+            calls = []
+            for call, payload in rows:
+                calls.append(
+                    {
+                        **_row_dict(call),
+                        "payload": {k: getattr(payload, k) for k in PAYLOAD_KEYS}
+                        if payload is not None
+                        else None,
+                    }
+                )
+            return _row_dict(runs[0]), calls

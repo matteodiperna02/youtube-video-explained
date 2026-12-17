@@ -157,8 +157,8 @@ def test_failed_job_shows_the_message_and_a_retry(site, fake_youtube, fake_llm):
 @pytest.mark.parametrize(
     ("url", "message"),
     [
-        ("https://vimeo.com/123", "Il link non sembra un video YouTube."),
-        ("https://www.youtube.com/playlist?list=PL1", "Le playlist e i canali non sono supportati"),
+        ("https://vimeo.com/123", "The link does not look like a YouTube video."),
+        ("https://www.youtube.com/playlist?list=PL1", "Playlists and channels are not supported"),
         ("   ", "Paste the link of a YouTube video."),
     ],
 )
@@ -386,7 +386,7 @@ def test_every_field_has_a_label_and_pages_have_landmarks(site, fake_youtube, fa
     analyze(site)
     pages += [site.get("/").text, site.get("/history").text]
     for html in pages:
-        assert '<html lang="en">' in html
+        assert '<html lang="en"' in html
         assert 'href="#main"' in html and 'id="main"' in html
         audit = FormAudit()
         audit.feed(html)

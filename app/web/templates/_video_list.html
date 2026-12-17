@@ -12,7 +12,7 @@
         <strong>{{ e.title or e.youtube_id }}</strong>
         <small>
           {% if e.channel %}<span>{{ e.channel }}</span>{% endif %}
-          <span class="badge" title="Summary language">{{ e.language }}</span>
+          <span class="badge" title="{{ _('Summary language') }}">{{ e.language }}</span>
           <time datetime="{{ e.requested_at | iso_utc }}">{{ e.requested_at | utc_label }}</time>
         </small>
       </span>

@@ -255,15 +255,3 @@ Every `docs/phases/NN-*.md` file follows the same outline:
 4. Problems found and how they were solved.
 5. What I learned (especially about PocketFlow).
 6. How to try the result (commands) and the reference git tag.
-
-## GitHub repo description
-
-GitHub's "About" field accepts at most 350 characters. English version, recommended for a CV project:
-
-> Turn any YouTube video into a clear, structured report: preview, title, description and full summary. Built step by step with PocketFlow (LLM workflows), Python, MySQL and FastAPI. Users keep a history of analyzed videos. The repo documents every phase, from analysis to deploy.
-
-Italian version:
-
-> Trasforma un video YouTube in un report chiaro: anteprima, titolo, descrizione e riassunto completo. Costruito passo dopo passo con PocketFlow, Python, MySQL e FastAPI, con storico dei video per ogni utente. La repo documenta ogni fase, dall'analisi al deploy.
-
-Suggested topics: `pocketflow`, `llm`, `youtube`, `summarization`, `python`, `fastapi`, `mysql`, `portfolio-project`.

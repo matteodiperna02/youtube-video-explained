@@ -1,64 +1,63 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
-{% block title %}Understand a YouTube video in a minute{% endblock %}
+{% block title %}{{ _("Understand a YouTube video in a minute") }}{% endblock %}
 {% block content %}
 <section class="hero">
   <div class="hero-text">
-    <p class="eyebrow">AI summaries of YouTube videos</p>
-    <h1>Understand a YouTube video in a minute</h1>
+    <p class="eyebrow">{{ _("AI summaries of YouTube videos") }}</p>
+    <h1>{{ _("Understand a YouTube video in a minute") }}</h1>
     <p class="lead">
-      Paste a link and get a clear report: an overview, the key points, sections with
-      clickable timestamps and the conclusions, in Italian or English.
+      {{ _("Paste a link and get a clear report: an overview, the key points, sections with clickable timestamps and the conclusions, in Italian or English.") }}
     </p>
     <p class="cta">
-      <a href="/register" role="button">Create a free account {{ icon("arrow-right", 18) }}</a>
-      <a href="/login" role="button" class="secondary outline">Log in</a>
+      <a href="/register" role="button">{{ _("Create a free account") }} {{ icon("arrow-right", 18) }}</a>
+      <a href="/login" role="button" class="secondary outline">{{ _("Log in") }}</a>
     </p>
-    <p class="hint">Up to {{ limit }} new videos a day. You only need an email and a password.</p>
+    <p class="hint">{{ _("Up to {limit} new videos a day. You only need an email and a password.", limit=limit) }}</p>
   </div>
 
   {# A static picture of a report, so visitors see what they get before signing up. #}
   <figure class="preview">
-    <div class="preview-card" role="img" aria-label="Example of a report: a short summary and three sections with timestamps">
+    <div class="preview-card" role="img" aria-label="{{ _('Example of a report: a short summary and three sections with timestamps') }}">
       <div class="preview-thumb">{{ icon("play", 28) }}</div>
-      <p class="preview-title">How the immune system remembers</p>
-      <p class="preview-meta">Science channel · 18:42</p>
-      <p class="preview-label">Summary</p>
-      <p class="preview-text">Memory cells keep a record of past infections, so the body answers faster the second time.</p>
-      <p class="preview-label">Sections</p>
+      <p class="preview-title">{{ _("How the immune system remembers") }}</p>
+      <p class="preview-meta">{{ _("Science channel") }} · 18:42</p>
+      <p class="preview-label">{{ _("Summary") }}</p>
+      <p class="preview-text">{{ _("Memory cells keep a record of past infections, so the body answers faster the second time.") }}</p>
+      <p class="preview-label">{{ _("Sections") }}</p>
       <ul class="preview-sections">
-        <li><span class="ts">0:00</span> Two lines of defence</li>
-        <li><span class="ts">4:15</span> What a memory cell is</li>
-        <li><span class="ts">11:30</span> Why vaccines work</li>
+        <li><span class="ts">0:00</span> {{ _("Two lines of defence") }}</li>
+        <li><span class="ts">4:15</span> {{ _("What a memory cell is") }}</li>
+        <li><span class="ts">11:30</span> {{ _("Why vaccines work") }}</li>
       </ul>
     </div>
-    <figcaption>Every timestamp starts the video at that point.</figcaption>
+    <figcaption>{{ _("Every timestamp starts the video at that point.") }}</figcaption>
   </figure>
 </section>
 
 <section class="steps" aria-labelledby="how-title">
-  <h2 id="how-title" class="section-title">How it works</h2>
+  <h2 id="how-title" class="section-title">{{ _("How it works") }}</h2>
   <ol class="grid-3">
     <li>
       <span class="step-icon">{{ icon("link", 22) }}</span>
-      <h3>Paste a link</h3>
-      <p>Any YouTube video with subtitles, up to 3 hours long.</p>
+      <h3>{{ _("Paste a link") }}</h3>
+      <p>{{ _("Any YouTube video with subtitles, up to 3 hours long.") }}</p>
     </li>
     <li>
       <span class="step-icon">{{ icon("clock", 22) }}</span>
-      <h3>Wait a few seconds</h3>
-      <p>The app reads the transcript and writes the summary, usually in less than a minute.</p>
+      <h3>{{ _("Wait a few seconds") }}</h3>
+      <p>{{ _("The app reads the transcript and writes the summary, usually in less than a minute.") }}</p>
     </li>
     <li>
       <span class="step-icon">{{ icon("file", 22) }}</span>
-      <h3>Read and keep it</h3>
-      <p>Jump to any part of the video from the summary. Every report stays in your history.</p>
+      <h3>{{ _("Read and keep it") }}</h3>
+      <p>{{ _("Jump to any part of the video from the summary. Every report stays in your history.") }}</p>
     </li>
   </ol>
 </section>
 
 <section class="closing">
-  <h2>Ready to save time?</h2>
-  <p><a href="/register" role="button">Create a free account</a></p>
+  <h2>{{ _("Ready to save time?") }}</h2>
+  <p><a href="/register" role="button">{{ _("Create a free account") }}</a></p>
 </section>
 {% endblock %}

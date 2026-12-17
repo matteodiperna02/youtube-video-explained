@@ -1,0 +1,121 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon, avatar %}
+{% block main_class %}narrow{% endblock %}
+{% block title %}{{ _("Settings") }}{% endblock %}
+{% macro field_error(name) -%}
+{% if password_error and password_field == name %}<small id="{{ name }}-error" class="field-error" role="alert">{{ icon("alert", 16) }} {{ _(password_error) }}</small>{% endif %}
+{%- endmacro %}
+{% macro invalid(name, help=None) -%}
+{% if password_error and password_field == name %}aria-invalid="true" aria-describedby="{{ name }}-error{{ ' ' ~ help if help }}"{% elif help %}aria-describedby="{{ help }}"{% endif %}
+{%- endmacro %}
+{% block content %}
+<div class="page-head">
+  <hgroup>
+    <h1>{{ _("Settings") }}</h1>
+    <p>{{ _("Your profile, your password and how the app looks.") }}</p>
+  </hgroup>
+</div>
+
+{% set messages = {
+  "password": "Password updated. Other devices have been logged out.",
+  "avatar": "Profile picture updated.",
+  "avatar_removed": "Profile picture removed.",
+  "preferences": "Preferences saved.",
+} %}
+{% if saved in messages %}
+<p class="notice success" role="status">{{ icon("check") }} <span>{{ _(messages[saved]) }}</span></p>
+{% endif %}
+
+<section class="settings-card" aria-labelledby="profile-title">
+  <div class="settings-intro">
+    <h2 id="profile-title">{{ _("Profile") }}</h2>
+    <p>{{ _("Only you see your picture.") }}</p>
+  </div>
+  <div class="settings-body">
+    <div class="profile-row">
+      {{ avatar(user, 72) }}
+      <div class="profile-actions">
+        <form method="post" action="/settings/avatar" enctype="multipart/form-data" class="avatar-form" data-busy data-avatar-form>
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          {# The real file field stays focusable; its label looks like a button. #}
+          <input id="avatar" name="avatar" type="file" accept="image/png,image/jpeg,image/webp,image/gif" class="file-input"
+                 {% if avatar_error %}aria-invalid="true" aria-describedby="avatar-error avatar-help"{% else %}aria-describedby="avatar-help"{% endif %}>
+          <label for="avatar" class="file-button">{{ icon("upload", 16) }}<span>{{ _("Choose a picture") }}</span></label>
+          <button type="submit" class="secondary outline small" data-avatar-submit>{{ _("Upload") }}</button>
+        </form>
+        {% if user.avatar_file %}
+        <form method="post" action="/settings/avatar/remove" class="inline">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button type="submit" class="outline danger small">{{ icon("trash", 16) }}<span>{{ _("Remove") }}</span></button>
+        </form>
+        {% endif %}
+      </div>
+    </div>
+    <small id="avatar-help" class="hint">{{ _("PNG, JPEG, WebP or GIF, up to 5 MB. It is cropped to a square.") }}</small>
+    {% if avatar_error %}<small id="avatar-error" class="field-error" role="alert">{{ icon("alert", 16) }} {{ _(avatar_error) }}</small>{% endif %}
+
+    <dl class="settings-facts">
+      <dt>{{ icon("mail", 16) }} {{ _("Email") }}</dt>
+      <dd>{{ user.email }}</dd>
+    </dl>
+  </div>
+</section>
+
+<section class="settings-card" aria-labelledby="password-title">
+  <div class="settings-intro">
+    <h2 id="password-title">{{ _("Password") }}</h2>
+    <p>{{ _("After the change, you stay logged in here and are logged out on other devices.") }}</p>
+  </div>
+  <form method="post" action="/settings/password" class="settings-body" data-busy>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label for="current_password">{{ _("Current password") }}</label>
+    <div class="password-field">
+      <input id="current_password" name="current_password" type="password" autocomplete="current-password" required data-reveal
+             {{ invalid("current_password") }} {% if password_field == "current_password" %}autofocus{% endif %}>
+    </div>
+    {{ field_error("current_password") }}
+    <label for="new_password">{{ _("New password") }}</label>
+    <div class="password-field">
+      <input id="new_password" name="new_password" type="password" autocomplete="new-password" required minlength="8" maxlength="128" data-reveal
+             {{ invalid("new_password", "new-password-help") }} {% if password_field == "new_password" %}autofocus{% endif %}>
+    </div>
+    <small id="new-password-help">{{ _("At least 8 characters.") }}</small>
+    {{ field_error("new_password") }}
+    <label for="new_password_confirm">{{ _("Repeat the new password") }}</label>
+    <div class="password-field">
+      <input id="new_password_confirm" name="new_password_confirm" type="password" autocomplete="new-password" required minlength="8" maxlength="128" data-reveal
+             {{ invalid("new_password_confirm") }} {% if password_field == "new_password_confirm" %}autofocus{% endif %}>
+    </div>
+    {{ field_error("new_password_confirm") }}
+    <div class="form-actions">
+      <button type="submit">{{ icon("lock", 16) }}<span>{{ _("Update password") }}</span></button>
+    </div>
+  </form>
+</section>
+
+<section class="settings-card" aria-labelledby="prefs-title">
+  <div class="settings-intro">
+    <h2 id="prefs-title">{{ _("Preferences") }}</h2>
+    <p>{{ _("Saved in this browser.") }}</p>
+  </div>
+  <form method="post" action="/preferences" class="settings-body" data-autosave>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="next" value="/settings?saved=preferences">
+    <fieldset class="segmented">
+      <legend>{{ _("Appearance") }}</legend>
+      {% for value, label, name in [("system", "System", "monitor"), ("light", "Light", "sun"), ("dark", "Dark", "moon")] %}
+      <label><input type="radio" name="theme" value="{{ value }}" {% if (theme or "system") == value %}checked{% endif %}> {{ icon(name, 16) }} {{ _(label) }}</label>
+      {% endfor %}
+    </fieldset>
+    <fieldset class="segmented">
+      <legend>{{ _("Language of the interface") }}</legend>
+      {% for code, name in languages_ui.items() %}
+      <label lang="{{ code }}"><input type="radio" name="lang" value="{{ code }}" {% if code == lang %}checked{% endif %}> {{ name }}</label>
+      {% endfor %}
+    </fieldset>
+    <div class="form-actions" data-autosave-hide>
+      <button type="submit" class="secondary">{{ _("Save preferences") }}</button>
+    </div>
+  </form>
+</section>
+{% endblock %}

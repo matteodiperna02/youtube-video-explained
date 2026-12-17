@@ -22,6 +22,7 @@ dependencies = [
     "fastapi>=0.168.1",
     "uvicorn[standard]>=0.57.0",
     "python-multipart>=0.0.34",
+    "pillow>=11",
 ]
 
 [dependency-groups]

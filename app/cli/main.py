@@ -7,6 +7,9 @@
     python main.py history [--search TEXT] [--limit N]
     python main.py show <ID> [--format md|json|html] [--out FILE]
     python main.py forget <ID>
+    python main.py logs [--limit N] [--status STATUS] [--video ID]   # analysis log (author)
+    python main.py logs show <RUN_ID> [--full]
+    python main.py logs purge [--days N]
 
 The login token is kept in DATA_DIR/cli_session.json (permissions 600); the
 database stores only its hash.
@@ -18,7 +21,7 @@ import json
 import logging
 import os
 import sys
-from datetime import UTC
+from datetime import UTC, timedelta
 from pathlib import Path
 
 from sqlalchemy import text
@@ -26,10 +29,12 @@ from sqlalchemy.exc import OperationalError
 
 from app.config import PROJECT_ROOT, Settings
 from app.core.errors import AnalysisError
+from app.db.models import RUN_STATUSES, utcnow
 from app.db.stores import report_key
 from app.services.accounts import AccountError, AccountService, LoggedUser
 from app.services.analysis import analyze
 from app.services.backend import Backend, open_backend
+from app.services.llm_log import LlmLog, RunIdFilter
 from app.utils.chunking import format_timestamp
 from app.utils.render import render_report
 
@@ -110,9 +115,13 @@ class Context:
 def _setup_logging(verbose: bool) -> None:
     logging.basicConfig(
         level=logging.INFO if verbose else logging.WARNING,
-        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+        # %(run)s: " [run 1a2b3c4d]" during an analysis, to find it with `logs show`.
+        format="%(asctime)s %(levelname)s %(name)s%(run)s: %(message)s",
         datefmt="%H:%M:%S",
     )
+    for handler in logging.getLogger().handlers:
+        if not any(isinstance(f, RunIdFilter) for f in handler.filters):
+            handler.addFilter(RunIdFilter())
     # Keep library noise out of the user's terminal.
     for name in ("httpx", "httpx2", "httpcore", "openai", "urllib3"):
         logging.getLogger(name).setLevel(logging.WARNING)
@@ -241,6 +250,134 @@ def cmd_forget(args, ctx: Context) -> int:
     return 0
 
 
+# --- Analysis log (TODO item 1): for the author, not for the users ---------------
+
+
+def _llm_log(ctx: Context) -> LlmLog:
+    log = ctx.backend.llm_log
+    if log is None:
+        raise CliError("The analysis log is off (LLM_LOG=false in .env).")
+    if ctx.backend.factory is None:
+        raise CliError(
+            f"Without MySQL the log is only in Markdown files: {ctx.settings.logs_dir} "
+            "(one file per analysis)."
+        )
+    ctx.check_database()
+    return log
+
+
+def _local_time(value) -> str:
+    if value is None:
+        return "-"
+    return value.replace(tzinfo=UTC).astimezone().strftime("%Y-%m-%d %H:%M:%S")
+
+
+def _cost(value) -> str:
+    return "?" if value is None else f"${float(value):.4f}"
+
+
+def _seconds(ms) -> str:
+    return "-" if ms is None else f"{ms / 1000:.1f}s"
+
+
+def cmd_logs(args, ctx: Context) -> int:
+    if args.action == "show":
+        return _logs_show(args, ctx)
+    if args.action == "purge":
+        return _logs_purge(args, ctx)
+    if args.action is not None:
+        raise CliError("Usage: logs [show <RUN_ID> [--full] | purge [--days N]]")
+    runs = _llm_log(ctx).list_runs(args.limit, status=args.status, youtube_id=args.video)
+    if not runs:
+        print("No analyses in the log.")
+        return 0
+    print(
+        f"{'Run':8}  {'Started':19}  {'Source':6}  {'Status':7}  {'Video':11}  Lang  "
+        f"{'Calls':>5}  {'Tokens in/out':>15}  {'Cost':>8}  {'Time':>7}  Title"
+    )
+    for r in runs:
+        tokens = f"{r['input_tokens']}/{r['output_tokens']}"
+        print(
+            f"{r['id'][:8]:8}  {_local_time(r['started_at']):19}  {r['source']:6}  "
+            f"{r['status']:7}  {r['youtube_id'] or '-':11}  {r['language']:4}  "
+            f"{r['calls']:>5}  {tokens:>15}  {_cost(r['cost_usd']):>8}  "
+            f"{_seconds(r['duration_ms']):>7}  {r['video_title'] or ''}"
+            + (f"  ({r['error_code']})" if r["error_code"] else "")
+        )
+    print("\nDetails of a run: `python main.py logs show <RUN> [--full]`.")
+    return 0
+
+
+def _logs_show(args, ctx: Context) -> int:
+    if not args.run_id:
+        raise CliError("Usage: logs show <RUN_ID> [--full]")
+    found = _llm_log(ctx).get_run(args.run_id)
+    if found is None:
+        raise CliError(f"No single run matches {args.run_id!r} (see `logs`).")
+    run, calls = found
+    print(f"Run {run['id']}  ({run['source']}, app {run['app_version']})")
+    print(f"  Video:    {run['youtube_id'] or '-'}  {run['video_title'] or ''}")
+    if run["video_duration_seconds"]:
+        print(f"  Length:   {format_timestamp(run['video_duration_seconds'])}")
+    print(f"  Language: {run['language']}   prompt {run['prompt_version']}")
+    print(f"  Model:    {run['model']} (reasoning {run['reasoning_effort'] or '-'})")
+    if run.get("user_id") is not None or run.get("job_id"):
+        print(f"  User:     {run.get('user_id') or '-'}   job {run.get('job_id') or '-'}")
+    print(f"  Started:  {_local_time(run['started_at'])}   took {_seconds(run['duration_ms'])}")
+    outcome = run["status"]
+    if run["error_code"]:
+        outcome += f" {run['error_code']}: {run['error_detail'] or ''}"
+    print(f"  Outcome:  {outcome}")
+    if run["path"]:
+        print(f"  Path:     {run['path']} ({run['chunks']} chunks)")
+    if run["report_id"]:
+        print(f"  Report:   {run['report_id']}")
+    print(
+        f"  Total:    {run['calls']} calls, {run['input_tokens']} in / "
+        f"{run['output_tokens']} out tokens, {_cost(run['cost_usd'])}"
+    )
+    for c in calls:
+        chunk = f" chunk {c['chunk_index'] + 1}" if c["chunk_index"] is not None else ""
+        print(
+            f"\n#{c['seq']} {c['step']}{chunk}, attempt {c['attempt']}: {c['status']}"
+            + (f" ({c['error']})" if c["error"] else "")
+        )
+        print(
+            f"   {c['model']} -> {c['response_model'] or '-'}, {_local_time(c['started_at'])}, "
+            f"{_seconds(c['duration_ms'])}, response {c['response_id'] or '-'}"
+        )
+        print(
+            f"   tokens: {c['input_tokens']} in ({c['cached_input_tokens']} cached), "
+            f"{c['output_tokens']} out ({c['reasoning_tokens']} reasoning); "
+            f"{_cost(c['cost_usd'])}"
+        )
+        payload = c["payload"]
+        if not args.full:
+            continue
+        if payload is None:
+            print("   (prompts and response not kept: deleted or LLM_LOG_PAYLOADS=false)")
+            continue
+        for title, key in (
+            ("SYSTEM PROMPT", "system_prompt"),
+            ("USER PROMPT", "user_prompt"),
+            ("RESPONSE", "response_text"),
+        ):
+            print(f"   --- {title} ---")
+            print(payload[key] if payload[key] is not None else "(none)")
+    if calls and not args.full:
+        print("\nAdd --full to print system prompt, user prompt and response of every call.")
+    return 0
+
+
+def _logs_purge(args, ctx: Context) -> int:
+    days = args.days if args.days is not None else ctx.settings.llm_log_payload_days
+    if days < 0:
+        raise CliError("--days must be 0 or more.")
+    removed = _llm_log(ctx).purge_payloads(utcnow() - timedelta(days=days))
+    print(f"Deleted the prompts and responses of {removed} calls older than {days} days.")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="main.py", description="YouTube video explained")
     parser.add_argument("-v", "--verbose", action="store_true", help="show progress logs")
@@ -281,6 +418,21 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("forget", help="remove a report from your history")
     p.add_argument("id", type=int, help="report id from `history`")
     p.set_defaults(func=cmd_forget)
+
+    p = sub.add_parser(
+        "logs",
+        help="analysis log: runs, LLM calls, prompts and responses",
+        description="Without an action: the most recent analyses. "
+        "`show <RUN>`: one analysis and its LLM calls. `purge`: delete old prompts.",
+    )
+    p.add_argument("action", nargs="?", choices=["show", "purge"])
+    p.add_argument("run_id", nargs="?", help="run id, or its first 8 characters (show)")
+    p.add_argument("--limit", type=int, default=20)
+    p.add_argument("--status", choices=[s for s in RUN_STATUSES])
+    p.add_argument("--video", help="YouTube id")
+    p.add_argument("--full", action="store_true", help="print prompts and responses (show)")
+    p.add_argument("--days", type=int, help="purge: default LLM_LOG_PAYLOAD_DAYS")
+    p.set_defaults(func=cmd_logs)
     return parser
 
 

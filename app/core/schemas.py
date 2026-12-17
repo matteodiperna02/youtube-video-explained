@@ -79,6 +79,8 @@ class Usage(BaseModel):
     input_tokens: int = 0
     output_tokens: int = 0
     cost_usd: float | None = 0.0
+    # Id of the call in the analysis log (app/services/llm_log.py); never in the report.
+    call_id: int | str | None = Field(default=None, exclude=True)
 
     def add(self, other: "Usage") -> "Usage":
         cost = None

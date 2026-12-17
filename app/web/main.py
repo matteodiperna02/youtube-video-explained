@@ -10,17 +10,22 @@ single process: background jobs and their locks are in-process (app/services/job
 
 import logging
 from contextlib import asynccontextmanager
+from datetime import timedelta
 
 from fastapi import FastAPI, Request
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 
+from app import APP_VERSION
 from app.config import Settings
+from app.db.models import utcnow
 from app.services.accounts import AccountService
 from app.services.backend import Backend, open_backend
 from app.services.jobs import JobService
+from app.services.llm_log import purge_payloads
 from app.web.deps import CSRF_COOKIE, WebContext, new_csrf_token, set_csrf_cookie
 from app.web.errors import install_error_handlers
+from app.web.i18n import ui_language, ui_theme
 from app.web.routes import analyses, auth, history, pages, system
 from app.web.templating import STATIC_DIR
 
@@ -69,11 +74,18 @@ def create_app(settings: Settings | None = None, backend: Backend | None = None)
         failed = await run_in_threadpool(ctx.jobs.recover)
         if failed:
             logger.warning("%d jobs of a previous run marked as interrupted", failed)
+        if backend.llm_log is not None:  # retention of prompts and responses (TODO item 1)
+            cutoff = utcnow() - timedelta(days=settings.llm_log_payload_days)
+            purged = await run_in_threadpool(purge_payloads, backend.llm_log, cutoff)
+            if purged:
+                logger.info(
+                    "LLM log: %d prompts and responses older than %s deleted", purged, cutoff
+                )
         yield
 
     app = FastAPI(
         title="YouTube video explained",
-        version="0.7.0",
+        version=APP_VERSION,
         description=DESCRIPTION,
         openapi_tags=TAGS,
         lifespan=lifespan,
@@ -86,6 +98,8 @@ def create_app(settings: Settings | None = None, backend: Backend | None = None)
         """Every client gets a CSRF cookie at its first request (app/web/deps.py)."""
         token = request.cookies.get(CSRF_COOKIE)
         request.state.csrf_token = token or new_csrf_token()
+        request.state.lang = ui_language(request)
+        request.state.theme = ui_theme(request)
         response = await call_next(request)
         if token is None:
             set_csrf_cookie(response, request.state.csrf_token, settings)

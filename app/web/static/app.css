@@ -113,7 +113,7 @@
 /* --- 2. Base ------------------------------------------------------------------------ */
 
 html {
-  scroll-padding-top: 1rem;
+  scroll-padding-top: calc(var(--yve-header) + 1rem);
 }
 body {
   display: flex;
@@ -180,7 +180,14 @@ button:active:not(:disabled),
 [role="button"]:active {
   transform: translateY(1px);
 }
-.block {
+/* Pico makes every submit button full width; here only the ones that ask for it are. */
+button[type="submit"] {
+  width: auto;
+}
+.block,
+button.block,
+button.menu-item,
+button.side-link {
   width: 100%;
 }
 .small {
@@ -221,23 +228,43 @@ form.inline {
   white-space: nowrap;
 }
 
-/* --- 3. Header and footer ----------------------------------------------------------- */
+/* --- 3. App shell: header, sidebar, account menu, footer ------------------------------ */
 
+:root {
+  --yve-header: 3.5rem; /* 56 px */
+  --yve-sidebar: 16rem;
+  --yve-rail: 4.25rem;
+}
 .site-header {
-  border-bottom: 1px solid var(--pico-muted-border-color);
-}
-.site-header nav {
-  padding-block: 0.25rem;
-}
-.site-header nav ul {
-  flex-wrap: wrap;
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: flex;
   align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  height: var(--yve-header);
+  padding-inline: clamp(0.75rem, 2vw, 1.5rem);
+  border-bottom: 1px solid var(--pico-muted-border-color);
+  background: color-mix(in srgb, var(--pico-background-color) 88%, transparent);
+  backdrop-filter: saturate(1.4) blur(10px);
+}
+.header-left,
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.header-right form.inline {
+  display: contents;
 }
 .brand {
   display: inline-flex;
   align-items: center;
-  gap: 0.55rem;
+  gap: 0.6rem;
   color: var(--yve-text);
+  font-size: 0.95rem;
   font-weight: 500;
   text-decoration: none;
   white-space: nowrap;
@@ -248,32 +275,90 @@ form.inline {
 .brand:hover {
   color: var(--yve-text);
 }
-.nav-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  border-radius: 999px;
-  padding: 0.4rem 0.8rem !important;
+.logo-bg {
+  fill: var(--pico-primary-background);
+}
+.logo-lines {
+  stroke: var(--pico-primary-inverse);
+}
+.logo-play {
+  fill: var(--pico-primary-inverse);
+}
+
+/* Square buttons with only an icon (or a short code like "IT") */
+.icon-button,
+button.icon-button {
+  display: inline-grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  margin: 0;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 0.5rem;
+  background: transparent;
+  box-shadow: none;
   color: var(--pico-muted-color);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+.icon-button:hover,
+.icon-button:focus-visible {
+  border-color: var(--yve-border);
+  background: var(--yve-surface);
+  color: var(--yve-text);
+}
+.icon-button:focus-visible {
+  outline: 2px solid var(--pico-primary);
+  outline-offset: 2px;
+}
+.theme-button .when-dark,
+[data-theme="dark"] .theme-button .when-light {
+  display: none;
+}
+[data-theme="dark"] .theme-button .when-dark {
+  display: block;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .theme-button .when-light {
+    display: none;
+  }
+  :root:not([data-theme]) .theme-button .when-dark {
+    display: block;
+  }
+}
+.header-right > * {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.header-link {
+  padding: 0.4rem 0.75rem;
+  border-radius: 0.5rem;
+  color: var(--pico-muted-color);
+  font-size: 0.9rem;
+  font-weight: 500;
   text-decoration: none;
 }
-.nav-link:hover {
+.header-link:hover,
+.header-link[aria-current="page"] {
   color: var(--yve-text);
   background: var(--yve-surface);
 }
-.nav-link[aria-current="page"] {
-  color: var(--pico-primary);
-  background: var(--yve-accent-soft);
-  font-weight: 600;
-}
-.site-header nav form.inline button {
+/* Explicit box: Pico's nav and button rules otherwise push the label off-centre. */
+.header-cta[role="button"] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 2.25rem;
   margin: 0;
+  padding: 0 0.95rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+  line-height: 1;
 }
-@media (max-width: 520px) {
-  /* Small phones: the logo stays, the name is still read by screen readers */
-  .brand span,
-  .site-header .nav-link span,
-  .site-header button span {
+@media (max-width: 480px) {
+  .brand span {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -281,19 +366,410 @@ form.inline {
     clip: rect(0 0 0 0);
     white-space: nowrap;
   }
-  .nav-link {
-    min-width: 2.75rem;
-    min-height: 2.75rem;
-    justify-content: center;
+}
+
+/* Account menu */
+.avatar {
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: var(--size, 32px);
+  height: var(--size, 32px);
+  overflow: hidden;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--pico-primary-background), color-mix(in srgb, var(--pico-primary-background) 55%, #1e3a8a));
+  color: var(--pico-primary-inverse);
+  font-size: calc(var(--size, 32px) * 0.42);
+  font-weight: 700;
+  line-height: 1;
+}
+.avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.user-menu {
+  position: relative;
+  margin: 0;
+}
+.user-menu > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.2rem;
+  border-radius: 999px;
+  color: var(--pico-muted-color);
+  cursor: pointer;
+  list-style: none;
+}
+.user-menu > summary::-webkit-details-marker,
+.user-menu > summary::after {
+  display: none;
+}
+.user-menu > summary:hover {
+  background: var(--yve-surface);
+}
+.user-menu > summary:focus-visible {
+  outline: 2px solid var(--pico-primary);
+  outline-offset: 2px;
+}
+.user-menu[open] .caret {
+  transform: rotate(180deg);
+}
+.menu-panel {
+  position: absolute;
+  top: calc(100% + 0.5rem);
+  right: 0;
+  z-index: 40;
+  width: min(18rem, calc(100vw - 1.5rem));
+  padding: 0.4rem;
+  border: 1px solid var(--yve-border);
+  border-radius: var(--yve-radius);
+  background: var(--pico-card-background-color);
+  box-shadow: var(--yve-shadow), 0 16px 40px rgba(0, 0, 0, 0.12);
+  font-size: 0.9rem;
+  animation: yve-pop 140ms var(--yve-ease);
+}
+@keyframes yve-pop {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+}
+.menu-head {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  padding: 0.6rem 0.6rem 0.75rem;
+  margin-bottom: 0.3rem;
+  border-bottom: 1px solid var(--pico-muted-border-color);
+}
+.menu-head div {
+  display: grid;
+  min-width: 0;
+}
+.menu-head small {
+  color: var(--pico-muted-color);
+  font-size: 0.75rem;
+}
+.menu-email {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.menu-panel form {
+  margin: 0;
+}
+.menu-item {
+  display: flex;
+  gap: 0.65rem;
+  align-items: center;
+  justify-content: flex-start;
+  width: 100%;
+  min-height: 2.5rem;
+  margin: 0;
+  padding: 0.45rem 0.6rem;
+  border: 0;
+  border-radius: 0.45rem;
+  background: transparent;
+  box-shadow: none;
+  color: var(--yve-text);
+  font-size: 0.9rem;
+  font-weight: 400;
+  text-align: left;
+  text-decoration: none;
+}
+a.menu-item:hover,
+button.menu-item:hover,
+.menu-item:focus-visible {
+  background: var(--yve-surface);
+  color: var(--yve-text);
+}
+.menu-item .icon {
+  color: var(--pico-muted-color);
+}
+.menu-row {
+  justify-content: space-between;
+}
+.menu-label {
+  display: inline-flex;
+  gap: 0.65rem;
+  align-items: center;
+}
+.menu-logout {
+  margin-top: 0.3rem !important;
+  padding-top: 0.3rem;
+  border-top: 1px solid var(--pico-muted-border-color);
+}
+.menu-logout .menu-item:hover {
+  color: var(--yve-danger);
+}
+
+/* Switch (dark mode) */
+button.switch {
+  position: relative;
+  flex-shrink: 0;
+  width: 2.5rem;
+  height: 1.4rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--yve-border);
+  box-shadow: none;
+}
+.switch .knob {
+  position: absolute;
+  top: 0.15rem;
+  left: 0.15rem;
+  width: 1.1rem;
+  height: 1.1rem;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+  transition: transform var(--yve-fast) var(--yve-ease);
+}
+.switch[aria-checked="true"] {
+  background: var(--pico-primary-background);
+}
+.switch[aria-checked="true"] .knob {
+  transform: translateX(1.1rem);
+}
+.switch:focus-visible {
+  outline: 2px solid var(--pico-primary);
+  outline-offset: 2px;
+}
+
+/* EN | IT */
+.lang-switch {
+  display: inline-flex;
+  padding: 0.15rem;
+  border: 1px solid var(--yve-border);
+  border-radius: 0.45rem;
+}
+.lang-switch button {
+  min-width: 2.25rem;
+  margin: 0;
+  padding: 0.15rem 0.45rem;
+  border: 0;
+  border-radius: 0.3rem;
+  background: transparent;
+  box-shadow: none;
+  color: var(--pico-muted-color);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+.lang-switch button[aria-pressed="true"] {
+  background: var(--pico-primary-background);
+  color: var(--pico-primary-inverse);
+}
+.lang-switch button:focus-visible {
+  outline: 2px solid var(--pico-primary);
+  outline-offset: 1px;
+}
+
+/* Sidebar (logged-in pages) */
+.app-shell {
+  display: grid;
+  grid-template-columns: var(--yve-sidebar) minmax(0, 1fr);
+  min-height: calc(100vh - var(--yve-header));
+  transition: grid-template-columns 200ms var(--yve-ease);
+}
+.sidebar-collapsed .app-shell {
+  grid-template-columns: var(--yve-rail) minmax(0, 1fr);
+}
+.sidebar {
+  position: sticky;
+  top: var(--yve-header);
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  height: calc(100vh - var(--yve-header));
+  padding: 0.75rem;
+  overflow-x: hidden;
+  overflow-y: auto;
+  border-right: 1px solid var(--pico-muted-border-color);
+  background: var(--yve-sidebar-bg, var(--pico-background-color));
+}
+.sidebar nav {
+  display: block;
+}
+/* Pico gives lists in <nav> negative margins and padded items: reset them here. */
+.sidebar .side-list {
+  display: grid;
+  gap: 0.15rem;
+  margin: 0;
+  padding: 0;
+}
+.sidebar .side-list li {
+  display: block;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.side-link {
+  display: flex;
+  gap: 0.7rem;
+  align-items: center;
+  justify-content: flex-start;
+  width: 100%;
+  min-height: 2.5rem;
+  margin: 0;
+  padding: 0.5rem 0.7rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: transparent;
+  box-shadow: none;
+  color: var(--pico-muted-color);
+  font-size: 0.9rem;
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.side-link:hover {
+  background: var(--yve-surface);
+  color: var(--yve-text);
+}
+.side-link[aria-current="page"] {
+  background: var(--yve-accent-soft);
+  color: var(--pico-primary);
+  font-weight: 600;
+}
+.sidebar-recent {
+  flex: 1;
+  min-height: 0;
+  margin-top: 0.75rem;
+}
+.sidebar-recent h2 {
+  margin: 0 0 0.35rem;
+  padding: 0 0.7rem;
+  color: var(--pico-muted-color);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.recent-link {
+  display: block;
+  padding: 0.4rem 0.7rem;
+  overflow: hidden;
+  border-radius: 0.45rem;
+  color: var(--pico-muted-color);
+  font-size: 0.85rem;
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.recent-link:hover {
+  background: var(--yve-surface);
+  color: var(--yve-text);
+}
+.recent-link[aria-current="page"] {
+  background: var(--yve-surface);
+  color: var(--yve-text);
+  font-weight: 600;
+}
+.sidebar-foot {
+  margin: auto 0 0;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--pico-muted-border-color);
+}
+.collapse-button .icon {
+  transition: transform 200ms var(--yve-ease);
+}
+/* Collapsed: a rail of icons; the arrow turns to point outwards. */
+.sidebar-collapsed .sidebar .side-link {
+  justify-content: center;
+  padding-inline: 0;
+}
+.sidebar-collapsed .sidebar .side-link > span,
+.sidebar-collapsed .sidebar-recent {
+  display: none;
+}
+.sidebar-collapsed .collapse-button .icon {
+  transform: rotate(180deg);
+}
+.sidebar-backdrop,
+button.sidebar-open {
+  display: none;
+}
+.app-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.app-main main.container {
+  width: 100%;
+  padding-block: clamp(1.25rem, 3vw, 2.25rem) 2.5rem;
+  max-width: 72rem;
+  padding-inline: clamp(1rem, 3vw, 2.5rem);
+}
+.app-main main.narrow {
+  max-width: 56rem;
+}
+
+/* Phones and small tablets: the sidebar becomes a drawer opened from the header. */
+@media (max-width: 767px) {
+  .app-shell,
+  .sidebar-collapsed .app-shell {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .js button.sidebar-open {
+    display: inline-grid;
+  }
+  .js .sidebar {
+    position: fixed;
+    top: var(--yve-header);
+    left: 0;
+    bottom: 0;
+    z-index: 25;
+    width: min(18rem, 85vw);
+    height: auto;
+    transform: translateX(-100%);
+    transition: transform 200ms var(--yve-ease);
+    background: var(--pico-background-color);
+  }
+  .js .sidebar-collapsed .sidebar .side-link > span,
+  .js .sidebar-collapsed .sidebar-recent {
+    display: revert;
+  }
+  .js .sidebar-collapsed .sidebar .side-link {
+    justify-content: flex-start;
+    padding-inline: 0.7rem;
+  }
+  .js .sidebar-foot {
+    display: none; /* collapsing makes no sense in a drawer */
+  }
+  .drawer-open .sidebar {
+    transform: none;
+    box-shadow: var(--yve-shadow);
+  }
+  .drawer-open .sidebar-backdrop {
+    position: fixed;
+    inset: var(--yve-header) 0 0;
+    z-index: 20;
+    display: block;
+    background: rgba(0, 0, 0, 0.4);
+  }
+  /* Without JavaScript the sidebar sits above the page. */
+  .no-js .sidebar {
+    position: static;
+    height: auto;
+    border-right: 0;
+    border-bottom: 1px solid var(--pico-muted-border-color);
+  }
+  .no-js .sidebar-recent,
+  .no-js .sidebar-foot {
+    display: none;
   }
 }
 
 .site-footer {
-  margin-top: 3rem;
-  padding-block: 1.5rem;
+  margin-top: auto;
+  padding-block: 1.25rem;
   border-top: 1px solid var(--pico-muted-border-color);
   color: var(--pico-muted-color);
-  font-size: 0.85rem;
+  font-size: 0.8rem;
 }
 .site-footer .container {
   display: flex;
@@ -301,8 +777,131 @@ form.inline {
   justify-content: space-between;
   gap: 0.5rem 2rem;
 }
+.app-main .site-footer .container {
+  max-width: 72rem;
+  padding-inline: clamp(1rem, 3vw, 2.5rem);
+}
 .site-footer p {
   margin: 0;
+}
+
+/* --- 3b. Settings --------------------------------------------------------------------- */
+
+.settings-card {
+  display: grid;
+  gap: 1rem 2rem;
+  margin-bottom: 1.25rem;
+  padding: clamp(1.25rem, 3vw, 1.75rem);
+  border: 1px solid var(--yve-border);
+  border-radius: var(--yve-radius-lg);
+  background: var(--pico-card-background-color);
+}
+@media (min-width: 900px) {
+  .settings-card {
+    grid-template-columns: 14rem minmax(0, 1fr);
+  }
+}
+.settings-intro h2 {
+  margin-bottom: 0.3rem;
+  font-size: 1.05rem;
+}
+.settings-intro p {
+  margin: 0;
+  color: var(--pico-muted-color);
+  font-size: 0.875rem;
+}
+.settings-body {
+  margin: 0;
+  min-width: 0;
+}
+.profile-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  align-items: center;
+  margin-bottom: 0.75rem;
+}
+.profile-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+.profile-actions form {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  margin: 0;
+}
+.profile-actions button {
+  margin: 0;
+}
+/* The real file input stays in the page (and focusable) but invisible; its label is the button. */
+.file-input {
+  position: absolute;
+  width: 1px !important;
+  height: 1px;
+  opacity: 0;
+}
+.file-button {
+  display: inline-flex;
+  width: auto;
+  white-space: nowrap;
+  gap: 0.45rem;
+  align-items: center;
+  min-height: 2.5rem;
+  margin: 0;
+  padding: 0.4rem 0.95rem;
+  border-radius: var(--pico-border-radius);
+  background: var(--pico-primary-background);
+  color: var(--pico-primary-inverse);
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.file-button:hover {
+  background: var(--pico-primary-hover-background);
+}
+.file-input:focus-visible + .file-button {
+  outline: 2px solid var(--pico-primary);
+  outline-offset: 2px;
+}
+.settings-body > small {
+  display: block;
+  margin-bottom: 0.5rem;
+}
+.settings-facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.5rem 1rem;
+  margin: 1rem 0 0;
+  padding-top: 1rem;
+  border-top: 1px solid var(--pico-muted-border-color);
+}
+.settings-facts dt {
+  display: inline-flex;
+  gap: 0.4rem;
+  align-items: center;
+  margin: 0;
+  color: var(--pico-muted-color);
+  font-weight: 500;
+}
+.settings-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.form-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+.form-actions button {
+  margin: 0;
+}
+.settings-body .segmented {
+  margin-bottom: 1rem;
+}
+.segmented label .icon {
+  margin-right: 0.35rem;
 }
 
 /* --- 4. Messages, states ------------------------------------------------------------ */
@@ -551,9 +1150,15 @@ small + .field-error {
   color: var(--pico-muted-color);
   font-size: 0.85rem;
 }
+.quota {
+  flex-wrap: wrap;
+}
 .quota meter {
   flex: 0 0 5rem;
   height: 0.5rem;
+}
+.quota span {
+  flex: 1 1 16rem;
 }
 .quota-empty {
   color: var(--yve-warning);
@@ -972,7 +1577,11 @@ article.report > header.report-head {
   display: grid;
   gap: 1.5rem 2.5rem;
 }
-@media (min-width: 1024px) {
+/* The space left by the sidebar decides, not the window: a container query. */
+article.report {
+  container-type: inline-size;
+}
+@container (min-width: 56rem) {
   .report-layout {
     grid-template-columns: minmax(0, 1fr) 22rem;
     align-items: start;
@@ -980,14 +1589,14 @@ article.report > header.report-head {
   /* The player stays beside the text: a timestamp plays the video without scrolling away. */
   .report-aside {
     position: sticky;
-    top: 1rem;
+    top: calc(var(--yve-header) + 1rem);
     grid-column: 2;
     grid-row: 1;
-    max-height: calc(100vh - 2rem);
+    max-height: calc(100vh - var(--yve-header) - 2rem);
     overflow-y: auto;
   }
 }
-@media (max-width: 1023px) {
+@container (max-width: 55.99rem) {
   .toc {
     display: none; /* on small screens the sections follow right after the player */
   }

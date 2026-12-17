@@ -1,16 +1,18 @@
 {% from "_icons.html" import icon %}
 {% if entries %}
-<p class="hint">{{ entries | length }} video{{ "s" if entries | length != 1 }}{% if q %} matching “{{ q }}”{% endif %}.</p>
+<p class="hint">
+  {%- if entries | length == 1 %}{{ _("1 video") }}{% else %}{{ _("{n} videos", n=entries | length) }}{% endif -%}
+  {%- if q %} {{ _("matching “{q}”", q=q) }}{% endif %}.</p>
 {% include "_video_list.html" %}
 {% elif q %}
 <div class="empty">
   {{ icon("search", 32) }}
-  <p>No videos match “{{ q }}”. <a href="/history">Show all</a></p>
+  <p>{{ _("No videos match “{q}”.", q=q) }} <a href="/history">{{ _("Show all") }}</a></p>
 </div>
 {% else %}
 <div class="empty">
   {{ icon("history", 32) }}
-  <p>You have not analyzed any video yet.</p>
-  <p><a href="/" role="button">Analyze your first video</a></p>
+  <p>{{ _("You have not analyzed any video yet.") }}</p>
+  <p><a href="/" role="button">{{ _("Analyze your first video") }}</a></p>
 </div>
 {% endif %}

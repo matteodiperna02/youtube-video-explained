@@ -4,6 +4,25 @@
 
   const csrf = document.querySelector('meta[name="csrf-token"]')?.content;
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const root = document.documentElement;
+  const lang = root.lang || "en";
+  // Texts in the page's language, sent by the server (templating.py JS_TEXTS).
+  let texts = {};
+  try {
+    texts = JSON.parse(document.getElementById("i18n")?.textContent || "{}");
+  } catch {
+    texts = {};
+  }
+  const _ = (text) => texts[text] || text;
+
+  // Preferences forms (theme, sidebar) are sent in the background: the page changes at once.
+  const savePreference = (form) =>
+    fetch(form.action, {
+      method: "POST",
+      body: new FormData(form),
+      headers: { "X-Requested-With": "fetch" },
+      credentials: "same-origin",
+    }).catch(() => {});
 
   // HTMX requests carry the CSRF token in a header, like the API expects.
   document.body.addEventListener("htmx:configRequest", (event) => {
@@ -32,7 +51,7 @@
     root.querySelectorAll("time[datetime]").forEach((el) => {
       const date = new Date(el.dateTime);
       if (!Number.isNaN(date.getTime())) {
-        el.textContent = date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+        el.textContent = date.toLocaleString(lang, { dateStyle: "medium", timeStyle: "short" });
       }
     });
   };
@@ -47,7 +66,7 @@
     const out = el.querySelector("span");
     const tick = () => {
       const s = Math.max(0, Math.round((Date.now() - start) / 1000));
-      out.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")} elapsed`;
+      out.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")} ${_("elapsed")}`;
     };
     tick();
     el.hidden = false;
@@ -73,7 +92,7 @@
     const update = () => {
       const shown = input.type === "text";
       button.innerHTML = shown ? icons.hide : icons.show;
-      button.setAttribute("aria-label", "Show password");
+      button.setAttribute("aria-label", _("Show password"));
       button.setAttribute("aria-pressed", String(shown));
     };
     button.addEventListener("click", () => {
@@ -112,7 +131,7 @@
       img.width = 96;
       img.height = 54;
       const text = document.createElement("span");
-      text.textContent = "YouTube video recognized. Choose the language and press Analyze.";
+      text.textContent = _("YouTube video recognized. Choose the language and press Analyze.");
       preview.replaceChildren(img, text);
       preview.hidden = false;
     };
@@ -189,13 +208,96 @@
       try {
         await navigator.clipboard.writeText(source.value);
         if (status) {
-          status.textContent = "Copied to the clipboard.";
+          status.textContent = _("Copied to the clipboard.");
           clearTimeout(button._clear);
           button._clear = setTimeout(() => (status.textContent = ""), 4000);
         }
       } catch {
-        if (status) status.textContent = "Copy not allowed by the browser: use Download .md.";
+        if (status) status.textContent = _("Copy not allowed by the browser: use Download.");
       }
     });
+  });
+
+  // --- Theme: light / dark ---------------------------------------------------------------
+  const systemDark = window.matchMedia("(prefers-color-scheme: dark)");
+  const isDark = () => (root.dataset.theme ? root.dataset.theme === "dark" : systemDark.matches);
+  const syncThemeControls = () => {
+    const dark = isDark();
+    document.querySelectorAll("form[data-theme-form]").forEach((form) => {
+      form.querySelector('[name="theme"]').value = dark ? "light" : "dark";
+      form.querySelector('[role="switch"]')?.setAttribute("aria-checked", String(dark));
+      form.querySelector(".theme-button")?.setAttribute("aria-pressed", String(dark));
+    });
+  };
+  document.querySelectorAll("form[data-theme-form]").forEach((form) => {
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      root.dataset.theme = form.querySelector('[name="theme"]').value;
+      savePreference(form);
+      syncThemeControls();
+    });
+  });
+  syncThemeControls(); // with no saved choice the system decides: show its real state
+
+  // --- Sidebar: collapse to a rail of icons (desktop), drawer (phone) -----------------------
+  const body = document.body;
+  document.querySelectorAll("form[data-sidebar-toggle]").forEach((form) => {
+    const button = form.querySelector("button");
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const collapsed = body.classList.toggle("sidebar-collapsed");
+      savePreference(form); // sends the state just chosen (the field holds it)
+      form.querySelector('[name="sidebar"]').value = collapsed ? "expanded" : "collapsed";
+      const label = collapsed ? _("Expand the sidebar") : _("Collapse the sidebar");
+      button.setAttribute("aria-expanded", String(!collapsed));
+      button.setAttribute("aria-label", label);
+      button.title = label;
+    });
+  });
+  const drawerButton = document.querySelector("[data-sidebar-open]");
+  const sidebar = document.getElementById("sidebar");
+  if (drawerButton && sidebar) {
+    const setDrawer = (open) => {
+      body.classList.toggle("drawer-open", open);
+      drawerButton.setAttribute("aria-expanded", String(open));
+      if (open) sidebar.querySelector("a")?.focus();
+    };
+    drawerButton.addEventListener("click", () => setDrawer(!body.classList.contains("drawer-open")));
+    document.querySelector("[data-sidebar-close]")?.addEventListener("click", () => setDrawer(false));
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && body.classList.contains("drawer-open")) {
+        setDrawer(false);
+        drawerButton.focus();
+      }
+    });
+  }
+
+  // --- Menus (account, download): close on a click outside or on Escape ------------------
+  const menus = [...document.querySelectorAll("details[data-menu], details.dropdown")];
+  document.addEventListener("click", (event) => {
+    menus.forEach((menu) => {
+      if (menu.open && !menu.contains(event.target)) menu.open = false;
+    });
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    menus.forEach((menu) => {
+      if (menu.open) {
+        menu.open = false;
+        menu.querySelector("summary")?.focus();
+      }
+    });
+  });
+
+  // --- Settings: upload the picture as soon as it is chosen; save preferences on change ----
+  document.querySelectorAll("form[data-avatar-form]").forEach((form) => {
+    form.querySelector("[data-avatar-submit]")?.setAttribute("hidden", "");
+    form.querySelector('input[type="file"]')?.addEventListener("change", (event) => {
+      if (event.target.files?.length) form.requestSubmit();
+    });
+  });
+  document.querySelectorAll("form[data-autosave]").forEach((form) => {
+    form.querySelector("[data-autosave-hide]")?.setAttribute("hidden", "");
+    form.addEventListener("change", () => form.requestSubmit());
   });
 })();

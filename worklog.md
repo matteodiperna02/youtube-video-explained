@@ -710,3 +710,176 @@
 **Left to the author**
 
 - Check in a real browser with JavaScript, at 375 px and keyboard only.
+
+## Phase 7c - App shell, account menu, settings, Italian interface
+
+Requests of the author after Phase 7b: shorter header, history in a collapsible left sidebar, no YouTube logo, "Sign up" centred, an account menu with email, settings (password, profile picture), light/dark switch, EN/IT switch, logout. Recorded only here, as asked.
+
+**Fixes**
+
+- Header: 56 px (`--yve-header`), sticky, translucent. Pico's nav padding was the cause of the height, so the header is now a plain flex row.
+- New brand mark: a teal page of notes with a play triangle, drawn with CSS colours so it follows the theme. The favicon matches. The red YouTube logo is gone.
+- "Sign up": an explicit box (`height`, `inline-flex`, `line-height: 1`), because Pico's nav and button rules pushed the label off-centre.
+- Pico makes every `button[type=submit]` full width. This is now reset in one place, with full width only on `.block`, menu items and sidebar links. It was the cause of a stretched dark mode switch.
+
+**Sidebar** (logged-in pages)
+
+- "New analysis", History, and the 8 most recent videos by title, with the page being read marked.
+- An arrow at the bottom collapses it to a 68 px rail of icons, and the arrow turns.
+- The state is saved in the `sidebar` cookie, so the server renders it at once with no flash. It works without JS (a form and a redirect); with JS the change is immediate and the cookie is saved in the background.
+- Below 768 px it becomes a drawer with a menu button in the header, a dark backdrop and Escape to close. Without JS it sits above the page.
+- The report's two-column layout now uses a container query (≥ 56 rem of real space) instead of the window width, because the sidebar takes space.
+
+**Account menu** (avatar on the right of the header)
+
+- Picture or initial; email; Settings; dark mode switch (`role="switch"`); EN | IT; Log out.
+- Closes on a click outside and on Escape.
+- Visitors who are not logged in have a theme button and a language button next to Log in / Sign up.
+
+**Preferences** (`POST /preferences`, CSRF, `next` only to paths of this site)
+
+- Cookies `lang` (en|it), `theme` (light|dark, absent = system) and `sidebar`, kept for 1 year and not HttpOnly.
+- The server reads them in the middleware, so `<html lang>` and `data-theme` are right in the first HTML.
+- With no saved choice, the language comes from `Accept-Language`. With no saved theme, JS shows the switch in the system's real state.
+
+**Italian interface** (`app/web/i18n.py`)
+
+- The English text is the key; `IT` has 154 translations, grouped by page. `render()` passes `_`, `lang`, `theme` and the sidebar data to every template.
+- All templates now go through `_()`. The messages of the services (accounts, pictures, error pages, CSRF) are translated when shown. `app.js` texts arrive as JSON in the page.
+- Errors on the home form now follow the language of the interface, not the summary language. Two test expectations changed accordingly.
+- The summary language on the home form defaults to the interface language.
+- New report label `play_from_here` in `LABELS`.
+- Date formats follow the page language.
+
+**Settings** (`/settings`)
+
+- Cards: profile, password, preferences (system/light/dark theme, interface language, saved on change with JS).
+- Password change:
+  - asks for the current password; per-field errors;
+  - the new password must be different;
+  - other sessions are closed, the current one stays (`AccountService.change_password`, `UserRepository.delete_other_sessions`).
+- Profile picture:
+  - `users.avatar_file` (Alembic migration `5c1f0e2a7b3d`, nullable `VARCHAR(64)`);
+  - files in `DATA_DIR/avatars/` (already ignored by git through `data/`);
+  - `app/services/avatars.py` (Pillow 13, new dependency):
+    - PNG/JPEG/WebP/GIF only, 5 MB and 40 MP limits;
+    - EXIF rotation, square crop, 256×256 WebP;
+    - EXIF metadata removed (GPS);
+    - random file name;
+  - `GET /avatars/{name}` serves the picture only to its owner, with a long private cache. Replacing or removing a picture deletes the old file.
+  - The file field stays focusable and its label looks like a button; with JS the upload starts as soon as a file is chosen.
+
+**Checks**
+
+- 250 green tests (SQLite and MySQL). New `tests/test_account_ui.py`, 8 functions:
+  - language from the browser and from the choice, translated service messages;
+  - theme and sidebar cookies, background save (`204`), no open redirect, CSRF;
+  - sidebar with history and the current report, no YouTube logo;
+  - account menu;
+  - labels on the settings page;
+  - password change (errors, other device logged out, new password works);
+  - profile picture (wrong files, 256×256 WebP, only the owner, path tricks, replace and remove delete the files).
+- Every `_()` key in the templates and in `JS_TEXTS` has an Italian translation (checked with a script).
+- Migration: `downgrade → upgrade` and `alembic check` clean on `yve_test`. Applied to the development `yve` with `alembic upgrade head`, because the server with `--reload` was already running the new code.
+- `ruff` clean; `node --check` OK. `ASSET_VERSION` 8 → 9; app version 0.7.1.
+- WebKit snapshots (light, dark, Italian, menu open, sidebar collapsed, 390 px). They found and helped fix:
+  - no space above the content;
+  - "Log in" / "Sign up" wrapping;
+  - the stretched switch;
+  - a wrapped file button;
+  - "Collapse" centred;
+  - the drawer button visible on desktop;
+  - the quota text too narrow on phones.
+
+**Left to the author**
+
+- Check in a browser with JavaScript:
+  - dark mode switch and EN/IT;
+  - collapsing the sidebar, and the drawer on a phone;
+  - closing the account menu on a click outside;
+  - uploading a real phone photo;
+  - changing the password with a second browser logged in.
+
+**Follow-up (author's feedback on the sidebar)**
+
+- Home: only the "Analyze a video" panel; the "Recent videos" list at the bottom is gone. The history is in the sidebar, and the route no longer queries it for the home page.
+- Sidebar: "New analysis" is now the first item of the same menu list as History, with the same style (normal, hover, current page, collapsed rail). The bordered button style `.sidebar-cta` is removed.
+- Fixed the current item's highlight sticking out to the left in the collapsed rail: Pico gives lists inside `<nav>` negative margins and padded items; reset with `.sidebar .side-list`.
+- `ASSET_VERSION` 9 → 10. 250 green tests, `ruff` clean, dark theme snapshots checked with the sidebar expanded and collapsed.
+
+## TODO item 1 - Log of every analysis and every LLM call (implemented, real-video check pending)
+
+Plan: `docs/plan_files/PLAN-1-llm-log.md`. Requirements: `TODO.md`, item 1 (rewritten in detail before the work).
+
+**What was missing before**
+
+- The tokens of a rejected answer (failed `validate_summary`, `validate_notes`, `check_coverage`) and of an `incomplete` answer were paid but never counted: `report.meta.cost_usd` was lower than the real spending.
+- Web reports served from the cache (`JobService.submit`) never reach `analyze`, so they left no trace.
+- `call_llm` did not read the response id, the answering snapshot, cached and reasoning tokens, or the time.
+
+**Data** (Alembic migration `7d4e2b9c1a6f`)
+
+- `analysis_runs`: one row per request (CLI or web, new, `cached` or `error`): source, user, job, video (id, title, duration), language, model, reasoning effort, prompt version, app version, outcome with error code and detail, path (`single` / `map_reduce`) and chunks, report, totals of the calls, start, end, duration.
+- `llm_calls`: one row per request to OpenAI: run, order, step, chunk, attempt, requested and answering model, parameters, outcome (`ok`, `rejected`, `incomplete`, `refused`, `api_error`) with reason, response id, input / cached / output / reasoning tokens, cost, start, end, duration.
+- `llm_call_payloads`: system prompt, user prompt, full response (`MEDIUMTEXT`: the prompt holds the transcript and `TEXT` stops at 64 KB). Separate table, so analytics never read it and the retention can delete it while the numbers stay.
+- Foreign keys to users, jobs and reports are `SET NULL`: deleting them never deletes the record of a spending.
+
+**Code**
+
+- `app/services/llm_log.py`: records, `LlmLog` protocol, run in a `ContextVar` (the parallel Map tasks copy it; the worker thread runs its own `asyncio.run`), sequence and attempt counters under a lock, `FileLlmLog` (JSON files in `DATA_DIR/logs/` without MySQL), `RunIdFilter`. Every helper catches the log's errors and only warns.
+- `SqlLlmLog` in `app/db/repositories.py`. Run totals are updated in SQL at every call (`calls = calls + 1`…), not summed at the end: calls that end after the run failed (parallel Map) are counted too.
+- `app/utils/call_llm.py`: every request timed and logged, whatever the outcome; new `step` and `chunk_index` arguments; `Usage.call_id` (excluded from the report JSON). Price of cached input added (10% of the input price for all four models, from the OpenAI model pages); reasoning tokens are part of the output and not billed twice.
+- Nodes: `step` / `chunk_index` at the 4 call sites; `_accepted()` marks the call `rejected` with the validation message before PocketFlow retries.
+- `analyze_async(..., source, job_id, log)`: opens the run, closes it with `done` / `cached` / `error` (`internal_error` + exception for bugs and cancellations), video data, path and report.
+- `JobService`: web jobs pass `source="web"` and `job_id`; a web cache hit writes a `cached` run with no calls.
+- Settings: `LLM_LOG`, `LLM_LOG_PAYLOADS`, `LLM_LOG_PAYLOAD_DAYS` (default 30). Payloads older than that are deleted at web server start.
+- CLI for the author: `logs` (recent runs), `logs show <RUN> [--full]` (calls; with `--full` prompts and responses), `logs purge [--days N]`. Run ids accept their first 8 characters. With `-v` the log lines of an analysis carry `[run 1a2b3c4d]`.
+- `APP_VERSION = "0.7.2"` in `app/__init__.py`, used by the API docs and written in every run.
+
+**Differences from the plan**
+
+- No `NullLlmLog`: `None` means "no log" (`LLM_LOG=false`).
+- Run totals updated at every call instead of a `SUM` at the end (see above).
+- File log retention removes the payloads by the call's start time, not by day folder.
+
+**Checks**
+
+- 282 green tests (SQLite and MySQL), 32 new in `tests/test_llm_log.py`. The OpenAI client is faked one level below `call_llm_structured` (sync and async), so the real logging code runs:
+  - every field of a successful call, payload included; `call_id` never in the report;
+  - `incomplete`, `refused`, `api_error`; cost with cached tokens; unknown model;
+  - a rejected answer then a good one: 2 calls, run cost = both;
+  - Map-Reduce sequential and with 4 parallel tasks: chunk, distinct sequence, attempt per chunk;
+  - cache hits from the CLI and from `JobService.submit`; web runs with `job_id` and user;
+  - errors: `summary_failed`, `invalid_url`, `internal_error`;
+  - a log that always fails: the analysis still succeeds; `LLM_LOG=false` writes nothing; payloads off;
+  - a 225 KB prompt stored whole (MySQL `MEDIUMTEXT`); purge keeps the numbers;
+  - file log; CLI `logs`, `show`, `--full`, `purge`, wrong id.
+- Migration: `upgrade → check → downgrade → upgrade → check` clean on `yve_test`. Applied to the development `yve` with `alembic upgrade head`.
+- No paid call. Smoke test on the development database: `analyze` of a video already in the cache (no YouTube, no OpenAI), then `logs` and `logs show`: a `cached` run with title, length, model and `[run …]` in the log lines.
+- `ruff check` and `ruff format --check` clean.
+- Docs: `docs/database.md` (section 4.1, logical schema, referential actions, who writes each table, current revision), `docs/architecture.md` (section 2.3, folders), `docs/design.md` (utilities), `.env.example`.
+
+**Left to the author**
+
+1. One short video and one long video (Map-Reduce) from the web, one from the CLI, then the same video again (cache).
+2. `python main.py logs` and `python main.py logs show <RUN> --full`: model, times, video, system prompt, user prompt and full response for every call; compare the cost with the OpenAI dashboard using the response ids.
+
+**Follow-up: Markdown file for every analysis (author's request)**
+
+- Every analysis now writes one Markdown file in the backend's `logs/` folder: `app/logs/YYYY-MM-DD/HH-MM-SS_<video>_<run>.md` (times in UTC). New setting `LOGS_DIR` (default `app/logs`, relative to the project root), folder ignored by git: the files hold whole transcripts.
+- Content: a table of the run (id, source, user, job, video with link, length, language, model and effort, prompt and app version, start, end, duration, outcome, path, report, number of calls, tokens, total cost), a table of the calls, then one section per call with model and snapshot, time, response id, tokens, cost, reason of a rejection, and the system prompt, user prompt and response in code blocks (the fence is longer than any backticks in the text). Cache hits get a file too.
+- `MarkdownLlmLog` rewrites the file at every event (start, call, rejected answer, end), so the file can be read while the analysis runs; it keeps the last 50 runs in memory for that. `CompositeLlmLog` writes database and Markdown together, each best effort on its own (a database error does not stop the file). `logs purge` and the server start delete Markdown files older than `LLM_LOG_PAYLOAD_DAYS`.
+- The JSON file log (`FileLlmLog`, `DATA_DIR/logs`) is gone: without MySQL the Markdown files are the whole log, and `main.py logs` says where they are.
+- `analyze_async` reads the video id from the link at the start of the run (no network), to name the file; an invalid link gives `no-video`.
+- The log files are written only when the settings come from `.env` (`Settings.from_env`): the tests build their own settings and backends, so they never write into `app/logs/`.
+- `uvicorn --reload` watches only `.py` files, so the new files do not restart the server.
+- 288 green tests (SQLite and MySQL): the JSON file test was replaced by 6 Markdown tests (content of a new and a cached analysis, Map-Reduce with 4 parallel tasks, invalid link, payloads off, fences, purge, failing database with the file still written, default folder and `LLM_LOG=false`). `ruff` clean.
+- Free smoke test: an analysis served from the cache wrote `app/logs/2026-12-17/21-15-14_uyadgbs4AQY_53e27f6f.md`.
+
+**Follow-up: file names and day folders (author's request)**
+
+- File name `HH-MM_<Video-title>.md`: local time (hours and minutes) and the video title without spaces (`file_slug`: letters and digits, accents kept, every other run of characters becomes `-`, at most 80 characters). `-` instead of `:` in the time: `:` is not allowed on Windows and the Finder shows it as `/` (author's choice). The same video in the same minute gets `_2`, `_3`.
+- The title comes from the metadata (`note_video` in `FetchMetadata.post`); until then the file is named after the video id, then renamed. Cache hits take the title at the end. An invalid link gives `HH-MM_no-video.md`.
+- Day folders `<countdown>_YYYY-MM-DD`: the countdown is the number of days left until 2100-01-01 (`26678_2026-12-17`, `26677_2026-12-18`, ...), so every file manager that sorts by name (VS Code, Finder) shows the newest day first (author's choice, instead of changing the VS Code sort order of the whole workspace).
+- Times inside the files stay UTC, as in the database.
+- The test log already in `app/logs/` was moved to the new layout. 290 green tests (2 new: names and folder order, rename when the title arrives); `ruff` clean. Free smoke test: a cached analysis wrote `app/logs/26678_2026-12-17/22-22_Teoria-patente-B-Lezione-1-La-classificazione-dei-veicoli-Mario-Racconta.md`.

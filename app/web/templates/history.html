@@ -1,21 +1,19 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
 {% block main_class %}narrow{% endblock %}
-{% block title %}History{% endblock %}
+{% block title %}{{ _("History") }}{% endblock %}
 {% block content %}
 <div class="page-head">
-  <h1>Your videos</h1>
-  <a href="/" role="button" class="small">{{ icon("plus", 16) }}<span>Analyze a video</span></a>
+  <h1>{{ _("Your videos") }}</h1>
+  <a href="/" role="button" class="small">{{ icon("plus", 16) }}<span>{{ _("Analyze a video") }}</span></a>
 </div>
-{% if removed %}<p class="notice success" role="status">{{ icon("check") }} <span>Removed from your history.</span></p>{% endif %}
+{% if removed %}<p class="notice success" role="status">{{ icon("check") }} <span>{{ _("Removed from your history.") }}</span></p>{% endif %}
 
 <form role="search" method="get" action="/history" class="search"
-      hx-get="/history" hx-target="#results" hx-push-url="true" hx-indicator="#search-busy"
+      hx-get="/history" hx-target="#results" hx-push-url="true"
       hx-trigger="input changed delay:300ms from:#q, search from:#q, submit">
-  {{ icon("search", 18, "field-icon") }}
-  <input id="q" type="search" name="q" value="{{ q }}" placeholder="Search by title" aria-label="Search by title" autocomplete="off">
-  <button type="submit">Search</button>
-  <span id="search-busy" class="htmx-indicator" aria-hidden="true"></span>
+  <input id="q" type="search" name="q" value="{{ q }}" placeholder="{{ _('Search by title') }}" aria-label="{{ _('Search by title') }}" autocomplete="off">
+  <button type="submit">{{ _("Search") }}</button>
 </form>
 
 <div id="results" aria-live="polite">

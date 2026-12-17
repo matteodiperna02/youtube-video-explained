@@ -86,15 +86,16 @@ app/
 │   ├── stores.py          # interfaces + file and in-memory stores (Phase 3)
 │   ├── database.py        # engine and sessions from DATABASE_URL (Phase 5)
 │   ├── models.py          # SQLAlchemy (Phase 5)
-│   ├── repositories.py    # SQL stores, history, users, sessions (Phase 5), jobs (Phase 6)
-│   └── migrations/        # Alembic: initial schema (Phase 5), analysis_jobs (Phase 6)
+│   ├── repositories.py    # SQL stores, history, users, sessions (Phase 5), jobs (Phase 6), SqlLlmLog
+│   └── migrations/        # Alembic: initial schema (Phase 5), analysis_jobs (Phase 6), avatar, LLM log
 ├── services/
 │   ├── analysis.py
 │   ├── accounts.py        # register, login, logout (Phase 5)
 │   ├── backend.py         # MySQL if DATABASE_URL is set, otherwise files (Phase 5)
-│   └── jobs.py            # web analyses: cache, deduplication, daily limit, worker (Phase 6)
+│   ├── jobs.py            # web analyses: cache, deduplication, daily limit, worker (Phase 6)
+│   └── llm_log.py         # log of every analysis and LLM call: run context, file log
 ├── cli/
-│   └── main.py            # analyze, register, login, logout, whoami, history, show, forget
+│   └── main.py            # analyze, register, login, logout, whoami, history, show, forget, logs
 └── web/                   # FastAPI: JSON API (Phase 6) and web pages (Phase 7)
     ├── main.py            # create_app(): lifespan, CSRF cookie middleware, routers, /static
     ├── deps.py            # session cookie, current user, CSRF check
@@ -184,6 +185,40 @@ As implemented in Phase 6 ([app/services/jobs.py](../app/services/jobs.py)):
 - jobs on the same video and language run one at a time (a lock per key). Two users asking for the same new video get one job each, but the second finds the report of the first in the cache: the video is processed once;
 - at startup, jobs left `queued` or `running` by a stopped server are marked `error` (`job_interrupted`);
 - the locks are in-process, so the server must run as one process. In Phase 9, if needed, the jobs can move to a real queue (for example `arq` with Redis) without changing the services.
+
+### 2.3 Analysis log (TODO item 1)
+
+Every analysis is a **run** and every request to the model is an **LLM call**, saved with model, times, video, system prompt, user prompt, full response, tokens, cost and outcome. Plan and decisions: [PLAN-1-llm-log.md](plan_files/PLAN-1-llm-log.md); tables: [database.md, section 4.1](database.md#41-analysis-log-todo-item-1).
+
+```mermaid
+sequenceDiagram
+    participant S as analysis.analyze_async
+    participant L as llm_log (context variable)
+    participant N as LLM nodes
+    participant C as call_llm_structured
+    participant D as MySQL (SqlLlmLog)
+
+    S->>D: analysis_runs (running)
+    S->>L: current run = this run
+    S->>N: flow.run_async(shared)
+    loop every request, retries included
+        N->>C: prompt, schema, step, chunk_index
+        C->>C: OpenAI request (timed)
+        C->>D: llm_calls + llm_call_payloads, run totals += tokens and cost
+        C-->>N: answer, usage.call_id
+        opt our validation refuses the answer
+            N->>D: llm_calls.status = rejected (then PocketFlow retries)
+        end
+    end
+    S->>D: analysis_runs: done | cached | error, video, path, report, duration
+```
+
+- **No run passed around.** The run is in a `ContextVar`: the asyncio tasks of the parallel Map step copy the context, and the web worker thread runs its own `asyncio.run` inside `analyze`, so every call finds its run. Sequence and attempt numbers are counted by the run under a lock, because PocketFlow does not track attempts in the parallel Map step.
+- **Best effort.** The helpers of `llm_log` catch every error of the log and write a warning: a broken log never stops an analysis.
+- **Web cache hits.** `JobService.submit` serves a cached report without calling `analyze`, so it writes its own `cached` run with no calls.
+- **Retention.** At startup the web server deletes prompts and responses older than `LLM_LOG_PAYLOAD_DAYS` (after `jobs.recover()`); the numbers are kept for the analytics.
+- **Reading.** `python main.py logs` (recent runs), `logs show <RUN> [--full]` (calls, and with `--full` prompts and responses), `logs purge`. There is no web page: prompts and responses are for the author only.
+- **Markdown files.** Every analysis is also one Markdown file in the backend's `logs/` folder, `app/logs/<countdown>_YYYY-MM-DD/HH-MM_<Video-title>.md` (`LOGS_DIR`, ignored by git). Names use local time; the title has no spaces (`file_slug`); the same video in the same minute gets `_2`. The countdown is the number of days left until 2100-01-01 (`26678_2026-12-17`, then `26677_2026-12-18`), so sorting by name, as VS Code and the Finder do, puts the newest day first. Until the metadata arrive the file is named after the video id, then renamed. Inside the file times are UTC: summary table of the run, table of the calls, then each call with model, times, tokens, cost, system prompt, user prompt and response. `MarkdownLlmLog` rewrites the file at every event, so it can be read while the analysis runs. With MySQL both logs are written (`CompositeLlmLog`, each one best effort on its own); without MySQL the Markdown files are the whole log. Files older than `LLM_LOG_PAYLOAD_DAYS` are deleted with the old payloads.
 
 ## 3. Data schema (final, Phase 5)
 

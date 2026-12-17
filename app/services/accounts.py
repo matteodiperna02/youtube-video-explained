@@ -32,10 +32,24 @@ class AccountError(Exception):
     """A problem the user can fix; the message is shown as it is."""
 
 
+class FieldError(AccountError):
+    """An AccountError tied to one field of a form."""
+
+    def __init__(self, message: str, field: str):
+        super().__init__(message)
+        self.field = field
+
+
 @dataclass
 class LoggedUser:
     id: int
     email: str
+    avatar_file: str | None = None
+
+    @property
+    def initial(self) -> str:
+        """First letter of the email, shown in the avatar without a picture."""
+        return self.email[:1].upper()
 
 
 @dataclass
@@ -102,7 +116,37 @@ class AccountService:
         if not token:
             return None
         user = self.users.user_for_session(hash_token(token))
-        return LoggedUser(user.id, user.email) if user else None
+        return LoggedUser(user.id, user.email, user.avatar_file) if user else None
+
+    def change_password(
+        self, user_id: int, current: str, new: str, keep_token: str | None = None
+    ) -> int:
+        """Checks the current password, saves the new one and ends the other sessions.
+
+        Returns how many other sessions were closed. Raises AccountError with `field`
+        set to the form field the problem belongs to.
+        """
+        user = self.users.get(user_id)
+        try:
+            _hasher.verify(user.password_hash, current)
+        except (VerificationError, InvalidHashError):
+            raise FieldError("The current password is wrong.", "current_password") from None
+        try:
+            _check_password(new)
+        except AccountError as e:
+            raise FieldError(str(e), "new_password") from None
+        if new == current:
+            raise FieldError(
+                "The new password must be different from the current one.", "new_password"
+            )
+        self.users.update_password_hash(user_id, _hasher.hash(new))
+        return self.users.delete_other_sessions(
+            user_id, hash_token(keep_token) if keep_token else None
+        )
+
+    def set_avatar(self, user_id: int, avatar_file: str | None) -> str | None:
+        """Returns the previous picture's file name."""
+        return self.users.set_avatar(user_id, avatar_file)
 
     def logout(self, token: str) -> None:
         self.users.delete_session(hash_token(token))

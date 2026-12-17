@@ -12,12 +12,24 @@ import secrets
 from typing import Annotated, Literal
 from urllib.parse import quote
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Form, HTTPException, Request, Response
-from fastapi.responses import RedirectResponse
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Request,
+    Response,
+    UploadFile,
+)
+from fastapi.responses import FileResponse, RedirectResponse
+from starlette.concurrency import run_in_threadpool
 
 from app.core.errors import AnalysisError
 from app.core.schemas import Report
-from app.services.accounts import AccountError, LoggedUser
+from app.services.accounts import AccountError, FieldError, LoggedUser
+from app.services.avatars import MAX_BYTES, AvatarError, AvatarStore
 from app.utils.render import LABELS, render_report
 from app.web.deps import (
     CSRF_COOKIE,
@@ -27,6 +39,7 @@ from app.web.deps import (
     clear_session_cookie,
     set_session_cookie,
 )
+from app.web.i18n import LANG_COOKIE, LANGUAGES, PREF_MAX_AGE, SIDEBAR_COOKIE, THEME_COOKIE, THEMES
 from app.web.templating import error_page, render
 
 router = APIRouter(include_in_schema=False)
@@ -79,8 +92,8 @@ def is_htmx(request: Request) -> bool:
     return request.headers.get("HX-Request") == "true"
 
 
-def not_found(request: Request, what: str) -> Response:
-    return error_page(request, 404, "Not found", f"{what} is not in your account.")
+def not_found(request: Request, message: str) -> Response:
+    return error_page(request, 404, "Not found", message)
 
 
 # --- Home and analysis --------------------------------------------------------------
@@ -92,7 +105,7 @@ def home_page(
     ctx,
     *,
     url: str = "",
-    language: str = "it",
+    language: str | None = None,
     error: str | None = None,
     status: int = 200,
     welcome: bool = False,
@@ -101,12 +114,11 @@ def home_page(
         request,
         "home.html",
         {
-            "recent": ctx.backend.history.list(user.id, limit=4),
             "remaining": ctx.jobs.remaining_today(user.id),
             "limit": ctx.settings.daily_analysis_limit,
             "max_hours": ctx.settings.max_video_seconds // 3600,
             "url": url,
-            "language": language,
+            "language": language or request.state.lang,  # default: the page's language
             "languages": LANGUAGE_NAMES,
             "error": error,
             "welcome": welcome,
@@ -141,7 +153,7 @@ def analyze(
         sub = ctx.jobs.submit(user.id, url, language)
     except AnalysisError as e:
         status = 429 if e.code == "daily_limit" else 422
-        message = e.message(language)
+        message = e.message(request.state.lang)  # the page's language, not the summary's
         return home_page(
             request, user, ctx, url=url, language=language, error=message, status=status
         )
@@ -170,7 +182,7 @@ def job_page(request: Request, job_id: str, user: PageUser, ctx: Ctx):
         return to_login(request)
     found = ctx.jobs.get(job_id[:36], user.id)
     if found is None:
-        return not_found(request, "This analysis")
+        return not_found(request, "This analysis is not in your account.")
     job, _ = found
     if job.status == "done" and job.report_id is not None:
         return redirect(f"/reports/{job.report_id}")
@@ -185,7 +197,7 @@ def job_status(request: Request, job_id: str, user: PageUser, ctx: Ctx, seen: st
         return to_login(request)
     found = ctx.jobs.get(job_id[:36], user.id)
     if found is None:
-        return not_found(request, "This analysis")
+        return not_found(request, "This analysis is not in your account.")
     job, _ = found
     if job.status == "done" and job.report_id is not None:
         target = f"/reports/{job.report_id}"
@@ -204,7 +216,7 @@ def report_page(request: Request, report_id: int, user: PageUser, ctx: Ctx):
         return to_login(request)
     data = ctx.backend.history.get_report(user.id, report_id)
     if data is None:
-        return not_found(request, "This report")
+        return not_found(request, "This report is not in your account.")
     report = Report.model_validate(data)
     language = report.summary.language
     other = "en" if language == "it" else "it"
@@ -235,7 +247,7 @@ def download_report(
         return to_login(request)
     data = ctx.backend.history.get_report(user.id, report_id)
     if data is None:
-        return not_found(request, "This report")
+        return not_found(request, "This report is not in your account.")
     report = Report.model_validate(data)
     filename = f"{report.video.id}_{report.summary.language}.{format}"
     media = "text/markdown" if format == "md" else "application/json"
@@ -251,7 +263,7 @@ def forget_report(request: Request, report_id: int, user: PageUser, ctx: Ctx):
     if user is None:
         return to_login(request)
     if not ctx.backend.history.remove(user.id, report_id):
-        return not_found(request, "This report")
+        return not_found(request, "This report is not in your account.")
     return redirect("/history?removed=1")
 
 
@@ -340,3 +352,116 @@ def logout(token: SessionToken, ctx: Ctx):
     response = redirect("/")
     clear_session_cookie(response, ctx.settings)
     return response
+
+
+# --- Preferences: language, theme, sidebar (cookies) --------------------------------
+
+
+@router.post("/preferences", dependencies=[Csrf])
+def preferences(
+    request: Request,
+    lang: FormText = "",
+    theme: FormText = "",
+    sidebar: FormText = "",
+    next: FormText = "/",
+):
+    """Works without JavaScript (a form and a redirect back); app.js applies the theme
+    and the sidebar at once and sends the same form in the background."""
+    if request.headers.get("X-Requested-With") == "fetch":
+        response = Response(status_code=204)
+    else:
+        response = redirect(safe_next(next))
+    cookie = {"max_age": PREF_MAX_AGE, "path": "/", "samesite": "lax", "httponly": False}
+    if lang in LANGUAGES:
+        response.set_cookie(LANG_COOKIE, lang, **cookie)
+    if theme in THEMES:
+        response.set_cookie(THEME_COOKIE, theme, **cookie)
+    elif theme == "system":
+        response.delete_cookie(THEME_COOKIE, path="/")
+    if sidebar == "collapsed":
+        response.set_cookie(SIDEBAR_COOKIE, "collapsed", **cookie)
+    elif sidebar == "expanded":
+        response.delete_cookie(SIDEBAR_COOKIE, path="/")
+    return response
+
+
+# --- Settings: profile picture, password ----------------------------------------------
+
+
+def avatars(ctx) -> AvatarStore:
+    return AvatarStore(ctx.settings.data_dir)
+
+
+def settings_response(request: Request, status: int = 200, **context) -> Response:
+    return render(request, "settings.html", {"saved": None} | context, status)
+
+
+@router.get("/settings")
+def settings_page(request: Request, user: PageUser, saved: str = ""):
+    if user is None:
+        return to_login(request)
+    return settings_response(request, saved=saved or None)
+
+
+@router.post("/settings/password", dependencies=[Csrf])
+def change_password(
+    request: Request,
+    user: PageUser,
+    ctx: Ctx,
+    token: SessionToken,
+    current_password: FormText = "",
+    new_password: FormText = "",
+    new_password_confirm: FormText = "",
+):
+    if user is None:
+        return to_login(request)
+    if new_password != new_password_confirm:
+        error = FieldError("The two passwords do not match.", "new_password_confirm")
+    else:
+        try:
+            ctx.accounts.change_password(
+                user.id, current_password[:1024], new_password[:1024], keep_token=token
+            )
+            return redirect("/settings?saved=password")
+        except FieldError as e:
+            error = e
+    return settings_response(request, 400, password_error=str(error), password_field=error.field)
+
+
+@router.post("/settings/avatar", dependencies=[Csrf])
+async def upload_avatar(
+    request: Request,
+    user: PageUser,
+    ctx: Ctx,
+    avatar: Annotated[UploadFile | None, File()] = None,
+):
+    if user is None:
+        return to_login(request)
+    data = await avatar.read(MAX_BYTES + 1) if avatar is not None else b""
+    store = avatars(ctx)
+    try:
+        name = await run_in_threadpool(store.save, data)  # Pillow work off the event loop
+    except AvatarError as e:
+        return settings_response(request, 400, avatar_error=str(e))
+    old = await run_in_threadpool(ctx.accounts.set_avatar, user.id, name)
+    store.delete(old)
+    return redirect("/settings?saved=avatar")
+
+
+@router.post("/settings/avatar/remove", dependencies=[Csrf])
+def remove_avatar(request: Request, user: PageUser, ctx: Ctx):
+    if user is None:
+        return to_login(request)
+    avatars(ctx).delete(ctx.accounts.set_avatar(user.id, None))
+    return redirect("/settings?saved=avatar_removed")
+
+
+@router.get("/avatars/{name}")
+def avatar_file(name: str, user: PageUser, ctx: Ctx):
+    """Only the owner gets the picture: it is never shown to other users."""
+    path = avatars(ctx).path(name)
+    if user is None or user.avatar_file != name or path is None:
+        raise HTTPException(404)
+    # The name changes with every upload, so the browser can keep the file for good.
+    headers = {"Cache-Control": "private, max-age=31536000, immutable"}
+    return FileResponse(path, media_type="image/webp", headers=headers)

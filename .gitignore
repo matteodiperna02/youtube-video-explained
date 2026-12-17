@@ -38,3 +38,8 @@ experiments/output/
 
 # claude skills
 .claude/
+# Analysis log: one Markdown file per analysis (prompts hold whole transcripts)
+app/logs/
+
+#TODO file excluded
+TODO.md
