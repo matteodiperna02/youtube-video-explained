@@ -673,3 +673,40 @@
 - `scripts/stop.sh`: stops the web server on the port (`PORT`, default 8000) and MySQL with `docker compose down`; `--wipe` also deletes the volume, after a confirmation.
 - Checked: start on port 8765 → `GET /` 200, migrations applied; stop → server down, container removed. No calls to OpenAI or YouTube.
 - README: quick start with the two scripts.
+
+## Phase 7b - UI/UX review with the ui-ux-pro-max skill
+
+**Setup**
+
+- Skill `ui-ux-pro-max` downloaded from GitHub and read before installing: Python scripts that search local CSV files, with no network calls and no system commands. Installed in `.claude/skills/ui-ux-pro-max/`, without its own tests.
+- `.claude/` added to `.gitignore`.
+
+**Design system** (from `search.py --design-system`, adapted)
+
+- Minimal "Swiss" style, teal accent (`#0f766e` in the light theme, `#2dd4bf` in the dark one). Red only for the logo.
+- System font: Google Fonts not used, so nothing loads from a CDN.
+- Inline SVG icons after Lucide; no GSAP.
+- Tokens in `app.css`: Pico variables plus `--yve-*` ones, for both themes.
+
+**Pages** (details in `docs/phases/07b-ui-ux-review.md`)
+
+- New `_icons.html` (`icon` and `logo` macros), `main_class` block in `base.html`, narrow pages for home, history and job.
+- Landing: two columns with a static preview of a report; three steps with icons; the daily limit passed by the route.
+- Home: link and button on one line; language as pills; thumbnail preview of the recognised link; analyses left shown as a meter.
+- Lists: duration over the thumbnail, title on two lines, arrow. History: button "Analyze a video", empty states with icons.
+- Job: three-step indicator with `aria-current="step"`, elapsed-time timer (hidden from screen readers), error with an icon.
+- Report: sticky player and contents list (≥1024 px), with the part being read marked; summary highlighted; timestamp pills; actions at the top with a Download menu; removal set apart at the bottom.
+- New label `contents` ("Indice" / "Contents") in `LABELS`.
+- Login and sign-up: show/hide password; sign-up errors under their field.
+- Exported HTML report: same palette, light and dark.
+- `app.js`: password button, link preview, timer, contents list marking, player that scrolls only when it is out of sight, Download menu closed after a choice, copy message that disappears. `ASSET_VERSION` 7 → 8.
+
+**Checks**
+
+- 234 green tests (new `test_ui_review_details`); `ruff` clean; `node --check` OK.
+- WebKit snapshots (`qlmanage`) of 6 pages in the dark theme and 2 in the light one. They showed three problems, all fixed: the brand coloured like a link, the button wrapping onto its own line, the toolbar stretched by `role="group"`.
+- No calls to OpenAI or YouTube.
+
+**Left to the author**
+
+- Check in a real browser with JavaScript, at 375 px and keyboard only.

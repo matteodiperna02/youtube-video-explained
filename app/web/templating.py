@@ -11,7 +11,7 @@ from app.utils.chunking import format_timestamp
 
 WEB_DIR = Path(__file__).parent
 STATIC_DIR = WEB_DIR / "static"
-ASSET_VERSION = "7"  # bump when static files change, so browsers do not keep old copies
+ASSET_VERSION = "8"  # bump when static files change, so browsers do not keep old copies
 
 templates = Jinja2Templates(directory=WEB_DIR / "templates")
 templates.env.filters["timestamp"] = format_timestamp

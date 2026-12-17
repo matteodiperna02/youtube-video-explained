@@ -23,6 +23,7 @@ LABELS = {
         "auto_subs": "Sottotitoli generati automaticamente: possibili imprecisioni.",
         "low_speech": "Il video contiene poco parlato: il riassunto è breve.",
         "generated": "Generato con",
+        "contents": "Indice",
     },
     "en": {
         "channel": "Channel",
@@ -37,6 +38,7 @@ LABELS = {
         "auto_subs": "Auto-generated subtitles: there may be inaccuracies.",
         "low_speech": "The video contains little speech: the summary is short.",
         "generated": "Generated with",
+        "contents": "Contents",
     },
 }
 

@@ -118,7 +118,7 @@ def home_page(
 @router.get("/")
 def home(request: Request, user: PageUser, ctx: Ctx, welcome: bool = False):
     if user is None:
-        return render(request, "landing.html")
+        return render(request, "landing.html", {"limit": ctx.settings.daily_analysis_limit})
     return home_page(request, user, ctx, welcome=welcome)
 
 

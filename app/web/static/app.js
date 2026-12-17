@@ -36,8 +36,89 @@
       }
     });
   };
+  // Job page: time since the analysis was requested, so a long wait does not look stuck.
+  let elapsedTimer;
+  const startElapsed = (root) => {
+    const el = root.querySelector("[data-elapsed]");
+    clearInterval(elapsedTimer);
+    if (!el) return;
+    const start = new Date(el.dataset.elapsed).getTime();
+    if (Number.isNaN(start)) return;
+    const out = el.querySelector("span");
+    const tick = () => {
+      const s = Math.max(0, Math.round((Date.now() - start) / 1000));
+      out.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")} elapsed`;
+    };
+    tick();
+    el.hidden = false;
+    elapsedTimer = setInterval(tick, 1000);
+  };
+
   localizeTimes(document);
-  document.body.addEventListener("htmx:afterSwap", (event) => localizeTimes(event.detail.target));
+  startElapsed(document);
+  document.body.addEventListener("htmx:afterSwap", (event) => {
+    localizeTimes(event.detail.target);
+    startElapsed(document);
+  });
+
+  // Password fields: a button to show what was typed (hidden without JavaScript).
+  document.querySelectorAll("input[type=password][data-reveal]").forEach((input) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "reveal";
+    const icons = {
+      show: '<svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>',
+      hide: '<svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.53 13.53 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><path d="M2 2l20 20"/></svg>',
+    };
+    const update = () => {
+      const shown = input.type === "text";
+      button.innerHTML = shown ? icons.hide : icons.show;
+      button.setAttribute("aria-label", "Show password");
+      button.setAttribute("aria-pressed", String(shown));
+    };
+    button.addEventListener("click", () => {
+      input.type = input.type === "password" ? "text" : "password";
+      update();
+    });
+    // Never send or keep the password visible: back to dots before the form is submitted.
+    input.form?.addEventListener("submit", () => (input.type = "password"));
+    update();
+    input.after(button);
+  });
+
+  // Home: recognize the pasted link and show the video's thumbnail before analyzing.
+  const urlInput = document.querySelector("[data-url-preview]");
+  const preview = urlInput && document.querySelector(urlInput.dataset.urlPreview);
+  if (urlInput && preview) {
+    const videoId = (text) => {
+      const m = text
+        .trim()
+        .match(/(?:youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|live\/|embed\/)|youtu\.be\/)([\w-]{11})/i);
+      return m ? m[1] : null;
+    };
+    let shownId = null;
+    const show = () => {
+      const id = videoId(urlInput.value);
+      if (id === shownId) return;
+      shownId = id;
+      if (!id) {
+        preview.hidden = true;
+        preview.replaceChildren();
+        return;
+      }
+      const img = document.createElement("img");
+      img.src = `https://i.ytimg.com/vi/${id}/mqdefault.jpg`;
+      img.alt = "";
+      img.width = 96;
+      img.height = 54;
+      const text = document.createElement("span");
+      text.textContent = "YouTube video recognized. Choose the language and press Analyze.";
+      preview.replaceChildren(img, text);
+      preview.hidden = false;
+    };
+    urlInput.addEventListener("input", show);
+    show();
+  }
 
   // Report: the player is a thumbnail until the user asks for the video, so YouTube
   // is contacted only then. Timestamps start the player at that point.
@@ -52,8 +133,12 @@
       iframe.allow = "autoplay; encrypted-media; picture-in-picture; fullscreen";
       iframe.allowFullscreen = true;
       player.replaceChildren(iframe);
-      player.scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth", block: "center" });
-      iframe.focus();
+      // On wide screens the player stays beside the text: scroll only if it is out of sight.
+      const box = player.getBoundingClientRect();
+      if (box.top < 0 || box.bottom > window.innerHeight) {
+        player.scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth", block: "center" });
+      }
+      iframe.focus({ preventScroll: true });
     };
     player.querySelector("[data-play]")?.addEventListener("click", (event) => {
       event.preventDefault();
@@ -67,6 +152,33 @@
     });
   }
 
+  // Report: the contents list marks the part of the report being read.
+  const tocLinks = [...document.querySelectorAll(".toc a[href^='#']")];
+  if (tocLinks.length && "IntersectionObserver" in window) {
+    const byId = new Map(tocLinks.map((a) => [a.hash.slice(1), a]));
+    const targets = [...byId.keys()].map((id) => document.getElementById(id)).filter(Boolean);
+    const visible = new Set();
+    const mark = () => {
+      const first = targets.find((el) => visible.has(el));
+      if (!first) return;
+      tocLinks.forEach((a) => a.removeAttribute("aria-current"));
+      byId.get(first.id).setAttribute("aria-current", "true");
+    };
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((e) => (e.isIntersecting ? visible.add(e.target) : visible.delete(e.target)));
+        mark();
+      },
+      { rootMargin: "0px 0px -60% 0px" },
+    );
+    targets.forEach((el) => observer.observe(el));
+  }
+
+  // Download menu: close it once a format is chosen.
+  document.querySelectorAll("details.dropdown a").forEach((link) => {
+    link.addEventListener("click", () => link.closest("details")?.removeAttribute("open"));
+  });
+
   // Copy the summary as Markdown. The button is hidden without JavaScript.
   document.querySelectorAll("[data-copy]").forEach((button) => {
     const source = document.querySelector(button.dataset.copy);
@@ -76,7 +188,11 @@
     button.addEventListener("click", async () => {
       try {
         await navigator.clipboard.writeText(source.value);
-        if (status) status.textContent = "Copied to the clipboard.";
+        if (status) {
+          status.textContent = "Copied to the clipboard.";
+          clearTimeout(button._clear);
+          button._clear = setTimeout(() => (status.textContent = ""), 4000);
+        }
       } catch {
         if (status) status.textContent = "Copy not allowed by the browser: use Download .md.";
       }

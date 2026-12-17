@@ -1,21 +1,35 @@
+{% from "_icons.html" import icon %}
 {% if job.status in ("queued", "running") %}
 <div id="job-status" hx-get="/jobs/{{ job.id }}/status?seen={{ job.status }}" hx-trigger="every 2s" hx-swap="outerHTML">
+  {# Only the real states of the job: no invented percentages. #}
+  <ol class="stepper" aria-label="Progress">
+    <li class="{{ 'current' if job.status == 'queued' else 'done' }}" {% if job.status == "queued" %}aria-current="step"{% endif %}>
+      <span class="dot">{% if job.status != "queued" %}{{ icon("check", 14) }}{% endif %}</span> In the queue
+    </li>
+    <li class="{{ 'current' if job.status == 'running' }}" {% if job.status == "running" %}aria-current="step"{% endif %}>
+      <span class="dot"></span> Reading and summarizing
+    </li>
+    <li><span class="dot"></span> Report ready</li>
+  </ol>
   <progress aria-label="Analysis in progress"></progress>
   {% if job.status == "queued" %}
   <p><strong>Waiting to start…</strong> Another analysis of this video, or other analyses, are finishing first.</p>
   {% else %}
   <p><strong>Reading the transcript and writing the summary…</strong></p>
   {% endif %}
-  <p><small>It usually takes 10-60 seconds, up to 3 minutes for very long videos. You can leave this page: the report will be in your <a href="/history">history</a>.</small></p>
+  <p class="hint">
+    <span data-elapsed="{{ job.created_at | iso_utc }}" aria-hidden="true" hidden>{{ icon("clock", 14) }} <span></span> · </span>
+    It usually takes 10-60 seconds, up to 3 minutes for very long videos. You can leave this page: the report will be in your <a href="/history">history</a>.
+  </p>
 </div>
 {% else %}
 <div id="job-status" role="alert">
-  <p class="error"><strong>{{ error_message or "The analysis did not succeed." }}</strong></p>
+  <p class="notice danger">{{ icon("alert") }} <strong>{{ error_message or "The analysis did not succeed." }}</strong></p>
   <form method="post" action="/analyze" class="actions" data-busy>
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <input type="hidden" name="url" value="https://www.youtube.com/watch?v={{ job.youtube_id }}">
     <input type="hidden" name="language" value="{{ job.language }}">
-    <button type="submit">Try again</button>
+    <button type="submit">{{ icon("retry", 16) }}<span>Try again</span></button>
     <a href="/" role="button" class="secondary outline">Analyze another video</a>
   </form>
 </div>

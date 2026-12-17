@@ -1,14 +1,21 @@
 {% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% block main_class %}narrow{% endblock %}
 {% block title %}History{% endblock %}
 {% block content %}
-<h1>Your videos</h1>
-{% if removed %}<p class="notice" role="status">Removed from your history.</p>{% endif %}
+<div class="page-head">
+  <h1>Your videos</h1>
+  <a href="/" role="button" class="small">{{ icon("plus", 16) }}<span>Analyze a video</span></a>
+</div>
+{% if removed %}<p class="notice success" role="status">{{ icon("check") }} <span>Removed from your history.</span></p>{% endif %}
 
-<form role="search" method="get" action="/history"
-      hx-get="/history" hx-target="#results" hx-push-url="true"
+<form role="search" method="get" action="/history" class="search"
+      hx-get="/history" hx-target="#results" hx-push-url="true" hx-indicator="#search-busy"
       hx-trigger="input changed delay:300ms from:#q, search from:#q, submit">
+  {{ icon("search", 18, "field-icon") }}
   <input id="q" type="search" name="q" value="{{ q }}" placeholder="Search by title" aria-label="Search by title" autocomplete="off">
   <button type="submit">Search</button>
+  <span id="search-busy" class="htmx-indicator" aria-hidden="true"></span>
 </form>
 
 <div id="results" aria-live="polite">

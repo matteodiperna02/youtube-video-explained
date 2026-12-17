@@ -392,3 +392,25 @@ def test_every_field_has_a_label_and_pages_have_landmarks(site, fake_youtube, fa
         audit.feed(html)
         unlabelled = [f for f in audit.fields if not f[2] and f[1] not in audit.labelled]
         assert not unlabelled, unlabelled
+
+
+def test_ui_review_details(site, fake_youtube, fake_llm):
+    """UI/UX review: limit on the landing, errors next to their field, report contents."""
+    fake_youtube()
+    fake_llm()
+    assert "Up to 20 new videos a day" in site.get("/").text
+
+    r = post(site, "/register", email="ada@example.com", password="short", password_confirm="short")
+    password_field = r.text.index('id="password"')
+    error = r.text.index('id="form-error"')
+    assert password_field < error < r.text.index('id="password_confirm"')  # under its field
+    assert r.text.count('id="form-error"') == 1
+    assert "data-reveal" in r.text  # show/hide password button, added by app.js
+
+    sign_up(site)
+    page = follow(site, analyze(site))
+    if page.status_code == 303:
+        page = site.get(page.headers["location"])
+    html = page.text
+    assert "Indice" in html and 'href="#section-1"' in html and 'id="section-1"' in html
+    assert 'class="toc"' in html and 'data-confirm="Remove this video' in html

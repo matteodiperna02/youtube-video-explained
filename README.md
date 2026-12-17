@@ -18,6 +18,7 @@ Each phase has a page in [`docs/phases/`](docs/phases/) and a git tag. The full 
 | 5 | MySQL, accounts and history | Implemented, real-video check pending | [05-mysql-accounts](docs/phases/05-mysql-accounts.md) |
 | 6 | Web API (FastAPI) | Implemented, real-video check pending | [06-web-api](docs/phases/06-web-api.md) |
 | 7 | Web frontend | Implemented, browser and real-video check pending | [07-web-frontend](docs/phases/07-web-frontend.md) |
+| 7b | UI/UX review | Implemented, browser check pending | [07b-ui-ux-review](docs/phases/07b-ui-ux-review.md) |
 | 8 | Tests and CI | To do | |
 | 9 | Deploy | To do | |
 | 10 | Final docs and release | To do | |

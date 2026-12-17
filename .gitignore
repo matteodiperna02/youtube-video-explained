@@ -30,6 +30,11 @@ data/
 .vscode/
 .idea/
 
+# Claude Code local config and skills
+.claude/
+
 # Output of experiments/measure_summary_cost.py
 experiments/output/
 
+# claude skills
+.claude/

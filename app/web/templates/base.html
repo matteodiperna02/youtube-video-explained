@@ -1,12 +1,15 @@
+{% from "_icons.html" import icon, logo -%}
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#111418" media="(prefers-color-scheme: dark)">
   <meta name="csrf-token" content="{{ csrf_token }}">
   <title>{% block title %}YouTube video explained{% endblock %} · YouTube video explained</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='22' y='5' rx='6' fill='%23d0021b'/%3E%3Cpath d='M13 11v10l9-5z' fill='white'/%3E%3C/svg%3E">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='24' y='4' rx='7' fill='%23d0021b'/%3E%3Cpath d='M13 10.5v11l9-5.5z' fill='white'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="/static/vendor/pico.min.css?v={{ asset_version }}">
   <link rel="stylesheet" href="/static/app.css?v={{ asset_version }}">
   <script src="/static/vendor/htmx.min.js?v={{ asset_version }}" defer></script>
@@ -15,39 +18,41 @@
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
-  <header class="container">
-    <nav aria-label="Main">
+  <header class="site-header">
+    <nav class="container" aria-label="Main">
       <ul>
-        <li><a href="/" class="brand"><span class="logo" aria-hidden="true">▶</span> <strong>YouTube video explained</strong></a></li>
+        <li><a href="/" class="brand">{{ logo() }}<span>YouTube video <b>explained</b></span></a></li>
       </ul>
       <ul>
         {% if user %}
-        <li><a href="/" {% if path == "/" %}aria-current="page"{% endif %}>Analyze</a></li>
-        <li><a href="/history" {% if path == "/history" %}aria-current="page"{% endif %}>History</a></li>
+        <li><a href="/" class="nav-link" {% if path == "/" %}aria-current="page"{% endif %}>{{ icon("plus", 16) }}<span>Analyze</span></a></li>
+        <li><a href="/history" class="nav-link" {% if path == "/history" %}aria-current="page"{% endif %}>{{ icon("history", 16) }}<span>History</span></a></li>
         <li>
           <form method="post" action="/logout" class="inline">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-            <button type="submit" class="secondary outline small" title="Logged in as {{ user.email }}">Log out</button>
+            <button type="submit" class="secondary outline small" title="Logged in as {{ user.email }}">{{ icon("logout", 16) }}<span>Log out</span></button>
           </form>
         </li>
         {% else %}
-        <li><a href="/login" {% if path == "/login" %}aria-current="page"{% endif %}>Log in</a></li>
+        <li><a href="/login" class="nav-link" {% if path == "/login" %}aria-current="page"{% endif %}>Log in</a></li>
         <li><a href="/register" role="button" class="small">Sign up</a></li>
         {% endif %}
       </ul>
     </nav>
   </header>
 
-  <main id="main" class="container" tabindex="-1">
+  <main id="main" class="container {% block main_class %}{% endblock %}" tabindex="-1">
     {% block content %}{% endblock %}
   </main>
 
-  <footer class="container">
-    <small>
-      Summaries written by an AI model from the video's subtitles: check the important details in the video.
-      {% if user %}Logged in as {{ user.email }}. {% endif %}
-      <a href="/docs">API</a>
-    </small>
+  <footer class="site-footer">
+    <div class="container">
+      <p>{{ icon("info", 16) }} Summaries are written by an AI model from the video's subtitles: check the important details in the video.</p>
+      <p>
+        {% if user %}<span>Logged in as {{ user.email }}</span> · {% endif %}
+        <a href="/docs">API</a>
+      </p>
+    </div>
   </footer>
 </body>
 </html>

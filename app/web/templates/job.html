@@ -1,4 +1,6 @@
 {% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% block main_class %}narrow{% endblock %}
 {% block title %}Analyzing a video{% endblock %}
 {% block head %}
 {% if job.status in ("queued", "running") %}
@@ -7,14 +9,16 @@
 {% endif %}
 {% endblock %}
 {% block content %}
-<h1>{% if job.status == "error" %}Analysis failed{% else %}Analyzing your video{% endif %}</h1>
 <article class="job">
   <div class="job-video">
     <img src="https://i.ytimg.com/vi/{{ job.youtube_id }}/hqdefault.jpg" alt="" width="160" height="90">
-    <p>
-      <a href="https://www.youtube.com/watch?v={{ job.youtube_id }}">youtube.com/watch?v={{ job.youtube_id }}</a><br>
-      <small>Summary in {{ language_name }}</small>
-    </p>
+    <div>
+      <h1>{% if job.status == "error" %}Analysis failed{% else %}Analyzing your video{% endif %}</h1>
+      <p>
+        <a href="https://www.youtube.com/watch?v={{ job.youtube_id }}">youtube.com/watch?v={{ job.youtube_id }} {{ icon("external", 14) }}</a><br>
+        <small>{{ icon("globe", 14) }} Summary in {{ language_name }}</small>
+      </p>
+    </div>
   </div>
   <div aria-live="polite">
     {% include "_job_status.html" %}
