@@ -1,8 +1,8 @@
 # YouTube-video-explained
 
-Turn any YouTube video into a clear, structured report: preview, title, description and full summary. Built step by step with PocketFlow (LLM workflows), Python, MySQL and FastAPI. Users keep a history of analyzed videos. The repo documents every phase, from analysis to deploy.
+Turn any YouTube video into a clear, structured report: preview, title, description and full summary. Built step by step with PocketFlow (LLM workflows), Python, MySQL and FastAPI on the backend, and React + TypeScript on the frontend. Users keep a history of analyzed videos. The repo documents every phase, from analysis to deploy.
 
-> Status: **Phase 7 implemented**: web pages with Jinja2, Pico.css and HTMX (sign up, analyze with live progress, report with clickable timestamps, history with search, Markdown export), working without JavaScript too. Underneath: a JSON API with FastAPI (Phase 6), MySQL 8, accounts and per-user history (Phase 5). 232 tests. Long videos use Map-Reduce: a 3-hour transcript is summarized in 30 s for $0.08. Real-video checks (Phases 3-7) are pending while YouTube blocks the IP. Next: Phase 8, tests and CI.
+> Status: **Phase 7 implemented, frontend and backend split**: a React + TypeScript single-page app ([`frontend/`](frontend/): Vite, Tailwind, shadcn/ui, TanStack Query, types generated from the OpenAPI schema) on top of the FastAPI JSON API ([`backend/`](backend/)): sign up, analyze with live progress, report with clickable timestamps and an embedded player, history with search, Markdown export, light/dark theme, English and Italian. Underneath: MySQL 8, accounts and per-user history (Phase 5). 260 backend and 70 frontend tests. Long videos use Map-Reduce: a 3-hour transcript is summarized in 30 s for $0.08. Real-video checks (Phases 3-7) are pending while YouTube blocks the IP. Next: Phase 8, tests and CI.
 
 ## Phases
 
@@ -25,34 +25,55 @@ Each phase has a page in [`docs/phases/`](docs/phases/) and a git tag. The full 
 
 ## Quick start
 
-Requires [uv](https://docs.astral.sh/uv/) (it installs Python 3.12 for you).
+Requires [uv](https://docs.astral.sh/uv/) (it installs Python 3.12 for you), [Node.js](https://nodejs.org/) 22 or newer, and Docker Desktop for MySQL.
 
-To see the site in the browser with one command (Docker Desktop needed):
+To see the site in the browser with one command:
 
 ```bash
-scripts/start.sh             # uv sync, MySQL, migrations, web server, opens http://127.0.0.1:8000/
-scripts/stop.sh              # stops the web server and MySQL (data kept; --wipe deletes them)
+scripts/start.sh             # uv sync, npm ci, MySQL, migrations, API + Vite, opens http://127.0.0.1:5173/
+scripts/start.sh --prod      # builds the frontend once; the API serves it on http://127.0.0.1:8000/
+scripts/stop.sh              # stops the servers and MySQL (data kept; --wipe deletes them)
 ```
 
-`start.sh` also takes `--port <n>` and `--no-browser`. Ctrl+C stops the web server only. Step by step:
+`start.sh` also takes `--port <n>` (API port) and `--no-browser`. Ctrl+C stops the servers; MySQL keeps running. In development the site is the Vite server on port 5173, which forwards `/api` and `/docs` to the API on port 8000: same origin, so cookies work as in production.
+
+### Backend (`backend/`)
 
 ```bash
-uv sync                      # create .venv and install dependencies
-cp .env.example .env         # then set OPENAI_API_KEY and the MySQL passwords
+cp .env.example .env         # at the repo root: set OPENAI_API_KEY and the MySQL passwords
 docker compose up -d db      # MySQL 8 (optional: without DATABASE_URL, files and no accounts)
+cd backend
+uv sync                      # create .venv and install dependencies
 uv run alembic upgrade head  # create the database schema
 uv run pytest                # run the tests
 uv run python -m app.utils.call_llm                       # test LLM call
 uv run python main.py register --email you@example.com    # then: login --email ...
 uv run python main.py analyze --url <youtube-url> --lang it --format md   # report in output/
 uv run python main.py history                             # your videos; reopen with: show <id>
-uv run uvicorn app.web.main:create_app --factory --reload # site: http://127.0.0.1:8000/  API: /docs
+uv run uvicorn app.web.main:create_app --factory --reload # API: http://127.0.0.1:8000/docs
+uv run python -m app.web.openapi > ../frontend/openapi.json   # export the API schema
 uv run python experiments/branching_flow.py <youtube-url>  # PocketFlow exercise
 ```
 
+### Frontend (`frontend/`)
+
+```bash
+cd frontend
+npm ci                       # install dependencies
+npm run dev                  # http://127.0.0.1:5173/ (needs the API on :8000)
+npm test                     # Vitest + Testing Library + MSW
+npm run typecheck            # tsc
+npm run lint                 # oxlint
+npm run format               # Prettier
+npm run gen:api              # export the API schema and regenerate src/api/schema.d.ts
+npm run build                # dist/, served by the API when FRONTEND_DIST points to it
+```
+
+After changing the API, run `npm run gen:api`: a backend test fails while `frontend/openapi.json` is out of date, and `tsc` then shows every frontend line that no longer matches.
+
 ## Querying the database
 
-MySQL runs in the `db` container. The database is `yve` and the test database is `yve_test`. The full documentation (ER schema, logical schema, columns, sample rows) is in [`docs/database.md`](docs/database.md) and the models are in [`app/db/models.py`](app/db/models.py).
+MySQL runs in the `db` container. The database is `yve` and the test database is `yve_test`. The full documentation (ER schema, logical schema, columns, sample rows) is in [`docs/database.md`](docs/database.md) and the models are in [`backend/app/db/models.py`](backend/app/db/models.py).
 
 Open a MySQL shell inside the container. The credentials are read from the container environment, so there is no password to type:
 
@@ -88,19 +109,31 @@ To use a graphical client (DBeaver, MySQL Workbench or a VS Code MySQL extension
 ## Repository layout
 
 ```
-app/
-  core/         PocketFlow nodes and flows
-  utils/        call_llm, YouTube, chunking, rendering
-  db/           SQLAlchemy models, repositories, Alembic migrations
-  services/     use cases shared by CLI and web: analysis, accounts, jobs
-  cli/          analyze, register, login, history, show
-  web/          FastAPI: JSON API (auth, analyses as background jobs, history) and web pages
-                (Jinja2 templates, Pico.css, HTMX in static/vendor)
-experiments/    small learning exercises
-tests/
-docs/           roadmap, design doc, database reference, one page per phase
+backend/            Python, managed with uv (pyproject.toml, alembic.ini, main.py = CLI)
+  app/
+    core/           PocketFlow nodes and flows
+    utils/          call_llm, YouTube, chunking, rendering
+    db/             SQLAlchemy models, repositories, Alembic migrations
+    services/       use cases shared by CLI and web: analysis, accounts, avatars, jobs
+    cli/            analyze, register, login, history, show, logs
+    web/            FastAPI JSON API (auth, account, analyses as background jobs, history),
+                    OpenAPI export, serving of the built frontend
+  tests/
+  experiments/      small learning exercises
+frontend/           React 19 + TypeScript single-page app, built with Vite
+  src/
+    api/            generated schema types, typed client (CSRF, language), TanStack Query hooks
+    components/     app shell, sidebar, menus, forms; ui/ = shadcn/ui components
+    pages/          one file per page, with its tests
+    i18n/           Italian texts (English is the key), report labels
+    lib/            preferences, YouTube links, formatting
+  openapi.json      API schema the types are generated from
+scripts/            start.sh and stop.sh
+docs/               roadmap, architecture, design doc, database reference, one page per phase
 docker-compose.yml  MySQL for development and tests
 ```
+
+More in [`docs/architecture.md`](docs/architecture.md).
 
 ## License
 

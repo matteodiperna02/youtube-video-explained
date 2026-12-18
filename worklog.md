@@ -883,3 +883,61 @@ Plan: `docs/plan_files/PLAN-1-llm-log.md`. Requirements: `TODO.md`, item 1 (rewr
 - Day folders `<countdown>_YYYY-MM-DD`: the countdown is the number of days left until 2100-01-01 (`26678_2026-12-17`, `26677_2026-12-18`, ...), so every file manager that sorts by name (VS Code, Finder) shows the newest day first (author's choice, instead of changing the VS Code sort order of the whole workspace).
 - Times inside the files stay UTC, as in the database.
 - The test log already in `app/logs/` was moved to the new layout. 290 green tests (2 new: names and folder order, rename when the title arrives); `ruff` clean. Free smoke test: a cached analysis wrote `app/logs/26678_2026-12-17/22-22_Teoria-patente-B-Lezione-1-La-classificazione-dei-veicoli-Mario-Racconta.md`.
+
+## TODO item 2 - Frontend and backend split (implemented, browser check of the job page and real-video check pending)
+
+Plan: `docs/plan_files/PLAN-2-frontend-backend-split.md`. Author's choices (2026-12-18): React + TypeScript single-page app built with Vite; Tailwind + shadcn/ui.
+
+**Layout**
+
+- Python moved with `git mv` to `backend/`: `app/`, `tests/`, `experiments/`, `main.py`, `alembic.ini`, `pyproject.toml`, `uv.lock`, `.python-version`. The local, untracked `data/` folder and the analysis logs (`app/logs/`) moved too, to `backend/data/` and `backend/app/logs/`. The old root `.venv` and caches were deleted; `uv sync` now runs in `backend/`.
+- `.env` stays at the repo root (shared by Docker Compose and the backend). `app/config.py`: `BACKEND_ROOT` and `REPO_ROOT`; relative paths (`DATA_DIR`, `LOGS_DIR`, `FRONTEND_DIST`) start from `backend/` whatever the current folder.
+- New `frontend/`: React 19, TypeScript 5.9 (strict), Vite 8, Tailwind v4, shadcn/ui, React Router (library mode, one lazy chunk per page), TanStack Query, `openapi-fetch` + `openapi-typescript`, i18next, react-hook-form + zod, sonner, lucide-react; Vitest + Testing Library + MSW; Prettier, oxlint.
+
+**Backend: the API covers everything the pages did**
+
+- New endpoints: `GET /api/limits` (public: daily limit, max video length, for the landing page), `GET /api/analyses/quota`, `POST /api/account/password`, `PUT`/`DELETE /api/account/avatar`, `GET /api/account/avatar/{name}` (owner only, immutable cache), `?download=true` on the history export (`Content-Disposition`). `UserOut` has `avatar_url`.
+- Errors: `{"error": {"code", "message", "field"}}`. `field` names the input the error belongs to (`email`, `password`, `current_password`, `new_password`, `avatar`) and the account errors have their own codes (`invalid_email`, `password_too_short`, `password_too_long`, `email_taken`, `invalid_credentials`, `wrong_password`, `same_password`, `invalid_avatar`). The message follows `Accept-Language` (`app/web/messages.py`, Italian or English); a test checks that every message raised by the account and avatar services has an Italian translation.
+- `app/web/openapi.py` exports the schema without a database; `frontend/openapi.json` is that export and a test fails when it is out of date.
+- `app/web/frontend.py`: with `FRONTEND_DIST` set, FastAPI serves the built app on the same port (`/assets` cached for a year, every other non-API path gets `index.html` with `no-cache`, API paths keep their JSON 404, nothing outside `dist` is served, a clear error at start if `dist` has not been built). Without it, `/` answers JSON with a link to `/docs`.
+- Removed after the new pages were working: `routes/pages.py`, `templating.py`, `templates/`, `static/` (Pico.css, HTMX, `app.js`), `i18n.py` (the Italian texts moved to `frontend/src/i18n/it.json`), and their tests (`test_pages.py`, `test_account_ui.py`). The middleware now only sets the CSRF cookie.
+
+**Frontend**
+
+- Same origin in development: Vite on `127.0.0.1:5173` forwards `/api`, `/docs`, `/openapi.json` to the API on `:8000`, so cookies and CSRF work as in production, with no CORS.
+- `src/api/client.ts`: typed client; the middleware adds `Accept-Language` and, on every write, the `X-CSRF-Token` header (asks `/api/auth/csrf` first if the cookie is missing); errors become `ApiError` with `status`, `code`, `message`, `field`. `queries.ts`: one hook per endpoint; a 401 clears `me`; the job is polled every 2 s only while queued or running.
+- App shell: skip link, sticky header, collapsible sidebar with the recent videos (a drawer on phones), account menu, theme (light, dark, system) and language (English, Italian) toggles, focus moved to the page on navigation, scroll restored. Preferences in `localStorage`; an inline script in `index.html` applies the theme before the bundle (no flash).
+- Pages: landing (with the real limits), home (quota left today, preview of the recognized video while typing, summary language, recent videos), job (steps, indeterminate bar, elapsed time, error with "Try again"), report (player that loads YouTube only on click or on a timestamp, table of contents that follows the reading, copy and download, other language, remove from history with a confirmation, then a toast), history (search with 300 ms debounce kept in `?q`, empty states), settings (profile picture with type and size checks before the upload, password change, preferences), login and sign-up (errors under their field, `next` limited to this site, welcome message after signing up), 404 and error pages.
+- Teal brand theme in oklch, light and dark, Geist font, `prefers-reduced-motion` respected.
+
+**Differences from the plan**
+
+- oxlint instead of ESLint: it is what the current Vite template ships, faster, and covers the React hooks rules; generated shadcn files are excluded from one rule.
+- TypeScript pinned to 5.9: the Vite template now installs TypeScript 7, which `openapi-typescript` does not support yet.
+- New public `GET /api/limits`, not in the plan: the landing page shows the real limits instead of hard-coded numbers.
+- "Removed from history" is a toast, not the `?removed=1` banner of the Jinja page.
+- The error message of a failed job now follows the interface language (`Accept-Language`) instead of the language of the analysis.
+- The Vite dev server is bound to `127.0.0.1` (it listened only on `::1`, which `curl` and the scripts did not reach).
+- Vendor code split in three chunks (`react`, `ui`, `data`): the first bundle was 658 KB in one file.
+- Bug found and fixed while checking in the browser: after login, the app shell put the page in a different place in the React tree, so React remounted it, the login callback was lost and the user went to `/` instead of `next`. The shell's tree is now the same with and without a user; the guest-only pages decide once, when they open, whether to send a logged-in user on.
+
+**Scripts and settings**
+
+- `scripts/start.sh`: also checks Node 22+, runs `npm ci` only when `node_modules` is missing or older than `package-lock.json`, then starts the API (with reload) and Vite together and opens `http://127.0.0.1:5173/`; Ctrl+C, or one server stopping, stops both. `--prod` builds the frontend and lets the API serve it on one port. Written for the bash 3.2 of macOS (no `wait -n`).
+- `scripts/stop.sh`: also stops whatever listens on port 5173.
+- `.env.example`: `FRONTEND_DIST` (empty), commands with `cd backend`.
+
+**Checks**
+
+- Backend: 260 green tests on SQLite and MySQL (30 new in `test_api_account.py`, `test_openapi.py`, `test_frontend_serving.py`; the 2 Jinja page test files removed). `ruff check` and `ruff format --check` clean. `alembic check`: no changes; the dev database is at head.
+- Frontend: 70 green tests in 7 files (library, i18n keys, API client with CSRF and errors, login and sign-up, analysis and job, report, settings), with MSW and no network. `tsc` strict, oxlint and Prettier clean. Build: largest chunks `react` 318 KB, `ui` 185 KB, `schemas` (zod, loaded with the forms) 117 KB, `data` 98 KB, app 61 KB; one chunk per page (2-14 KB).
+- Live, no paid calls: through the Vite proxy (health, sign-up with an Italian error under the password field, sign-up, quota, deep link `/reports/1`, `/docs`); `start.sh` in development (both servers, Ctrl+C frees both ports) and with `--prod` (`/`, `/history`, `/reports/1` give the app, `/api/nope` a JSON 404, `/docs`); `stop.sh`.
+- Headless Chromium screenshots of landing, login, home, report (light, dark, Italian, phone), history, settings, account menu, collapsed sidebar and phone drawer, using a report already in the cache. The only console errors are the expected 401 of `/api/auth/me` for visitors.
+- Docs: `README.md` (status, quick start, backend and frontend commands, layout), `docs/architecture.md` (web app in the layers, folders, section 1.1 frontend and backend, sequence 2.2 through the web app), `docs/design.md` (section 12), `docs/database.md` (paths), `frontend/README.md` (replaces the Vite template text).
+
+**Left to the author**
+
+1. `scripts/start.sh`, then a real analysis from the web app: the job page with a real job (steps, elapsed time, then the report) was not seen in the browser, because it needs a paid call.
+2. A failed analysis (for example a video without a transcript) to see the error and "Try again".
+3. `scripts/start.sh --prod` once, from a fresh clone if possible (Node and `npm ci` included).
+4. Two test users were created in the development database by the browser checks (`smoke…@example.com`, `shots…@example.com`): delete them if not wanted.

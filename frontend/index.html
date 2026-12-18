@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <meta
+      name="description"
+      content="Turn a YouTube video into a clear report: overview, key points, sections with timestamps."
+    />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>YouTube video explained</title>
+    <script>
+      // Theme and language before the first paint: no white flash in dark mode.
+      // Same keys as src/lib/preferences.ts.
+      ;(function () {
+        try {
+          var theme = localStorage.getItem('yve.theme')
+          var dark =
+            theme === 'dark' ||
+            (theme !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches)
+          if (dark) document.documentElement.classList.add('dark')
+          var lang = localStorage.getItem('yve.lang')
+          if (lang === 'it' || lang === 'en') document.documentElement.lang = lang
+        } catch (e) {}
+      })()
+    </script>
+  </head>
+  <body>
+    <noscript>
+      <p style="padding: 2rem; font-family: sans-serif">
+        This app needs JavaScript. / Questa app richiede JavaScript.
+      </p>
+    </noscript>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

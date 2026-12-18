@@ -1,21 +1,27 @@
 #!/usr/bin/env bash
 # Start everything needed to use the site in the browser:
-#   dependencies (uv sync) -> .env -> Docker + MySQL -> migrations -> web server -> browser.
-# Usage: scripts/start.sh [--no-browser] [--port 8000]
+#   dependencies (uv sync, npm ci) -> .env -> Docker + MySQL -> migrations -> servers -> browser.
+# Usage: scripts/start.sh [--prod] [--no-browser] [--port 8000]
+#   (default)     development: API on :8000 with reload + Vite on :5173 (open this one)
+#   --prod        build the frontend once and let the API serve it, on one port
 #   --no-browser  do not open the browser
-# Ctrl+C stops the web server; MySQL keeps running (stop it with scripts/stop.sh).
+#   --port <n>    port of the API (default 8000)
+# Ctrl+C stops the servers; MySQL keeps running (stop it with scripts/stop.sh).
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
 HOST=127.0.0.1
 PORT=8000
+FRONTEND_PORT=5173
 OPEN_BROWSER=1
+PROD=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --no-browser) OPEN_BROWSER=0 ;;
+    --prod) PROD=1 ;;
     --port) PORT="$2"; shift ;;
-    -h|--help) sed -n '2,6p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,9p' "$0"; exit 0 ;;
     *) echo "Unknown option: $1" >&2; exit 1 ;;
   esac
   shift
@@ -28,10 +34,21 @@ fail() { printf '\033[1;31mxx\033[0m %s\n' "$*" >&2; exit 1; }
 # Value of KEY in .env (last match, no quotes), empty if missing or commented.
 env_value() { grep -E "^$1=" .env 2>/dev/null | tail -n1 | cut -d= -f2- | sed -e 's/^["'\'']//' -e 's/["'\'']$//' || true; }
 
-# 1. uv and dependencies
+# 1. Tools and dependencies
 command -v uv >/dev/null || fail "uv is not installed: https://docs.astral.sh/uv/"
-info "Installing dependencies (uv sync)"
-uv sync --quiet
+command -v npm >/dev/null || fail "Node.js is not installed (version 22 or newer): https://nodejs.org/"
+node_major="$(node -p 'process.versions.node.split(".")[0]')"
+[[ "$node_major" -ge 22 ]] || fail "Node.js $node_major is too old: version 22 or newer is needed."
+
+info "Installing backend dependencies (uv sync)"
+(cd backend && uv sync --quiet)
+
+# npm ci only when node_modules is missing or older than the lock file.
+if [[ ! -d frontend/node_modules || frontend/package-lock.json -nt frontend/node_modules ]]; then
+  info "Installing frontend dependencies (npm ci)"
+  (cd frontend && npm ci --no-audit --no-fund --loglevel=error)
+  touch frontend/node_modules
+fi
 
 # 2. .env
 if [[ ! -f .env ]]; then
@@ -64,23 +81,63 @@ done
 [[ "$status" == healthy ]] || fail "MySQL is not healthy (see: docker compose logs db)."
 
 info "Applying migrations (alembic upgrade head)"
-uv run alembic upgrade head
+(cd backend && uv run alembic upgrade head)
 
-# 4. Web server
-if lsof -iTCP:"$PORT" -sTCP:LISTEN >/dev/null 2>&1; then
-  fail "Port $PORT is busy: stop the other server or use --port <n>."
+# 4. Servers
+port_free() { ! lsof -iTCP:"$1" -sTCP:LISTEN >/dev/null 2>&1; }
+port_free "$PORT" || fail "Port $PORT is busy: stop the other server (scripts/stop.sh) or use --port <n>."
+API="http://$HOST:$PORT"
+
+if [[ "$PROD" == 1 ]]; then
+  info "Building the frontend (npm run build)"
+  (cd frontend && npm run build --silent)
+  export FRONTEND_DIST="$PWD/frontend/dist"
+  URL="$API/"
+else
+  port_free "$FRONTEND_PORT" || fail "Port $FRONTEND_PORT is busy: stop the other Vite server (scripts/stop.sh)."
+  URL="http://$HOST:$FRONTEND_PORT/"
 fi
 
-URL="http://$HOST:$PORT/"
 if [[ "$OPEN_BROWSER" == 1 ]]; then
-  # Open the browser as soon as the server answers.
+  # Open the browser as soon as the site answers.
   (
-    for _ in $(seq 1 60); do
+    for _ in $(seq 1 120); do
       curl -fs -o /dev/null "$URL" && { open "$URL"; exit 0; }
       sleep 0.5
     done
   ) &
 fi
 
-info "Site: $URL   API docs: ${URL}docs   (Ctrl+C to stop)"
-exec uv run uvicorn app.web.main:create_app --factory --reload --host "$HOST" --port "$PORT"
+if [[ "$PROD" == 1 ]]; then
+  info "Site: $URL   API docs: $API/docs   (Ctrl+C to stop)"
+  cd backend
+  exec uv run uvicorn app.web.main:create_app --factory --host "$HOST" --port "$PORT"
+fi
+
+# Development: two servers; Ctrl+C (or either one stopping) stops both.
+(cd backend && exec uv run uvicorn app.web.main:create_app --factory --reload --host "$HOST" --port "$PORT") &
+api_pid=$!
+(cd frontend && BACKEND_URL="$API" exec npm run dev --silent) &
+web_pid=$!
+
+stop_all() {
+  trap - INT TERM EXIT
+  kill "$api_pid" "$web_pid" 2>/dev/null || true
+  # uv and npm forward the signal; this catches a child left behind.
+  # Both ports were free at start, so whatever listens there is ours.
+  sleep 1
+  for p in "$PORT" "$FRONTEND_PORT"; do
+    pids="$(lsof -tiTCP:"$p" -sTCP:LISTEN 2>/dev/null || true)"
+    [[ -z "$pids" ]] || kill $pids 2>/dev/null || true
+  done
+  wait 2>/dev/null || true
+}
+trap 'stop_all; exit 0' INT TERM
+trap stop_all EXIT
+
+info "Site: $URL   API: $API   API docs: $API/docs   (Ctrl+C to stop)"
+# bash 3.2 (macOS) has no `wait -n`: poll until one of the two servers ends.
+while kill -0 "$api_pid" 2>/dev/null && kill -0 "$web_pid" 2>/dev/null; do
+  sleep 1
+done
+warn "A server stopped: stopping the other one."

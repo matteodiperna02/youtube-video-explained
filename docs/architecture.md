@@ -2,13 +2,17 @@
 
 Layers, dependencies and data schema. The PocketFlow flow and its nodes are described in [design.md](design.md).
 
+The repository has two projects: [`backend/`](../backend/) (Python: CLI, FastAPI JSON API, PocketFlow core, MySQL) and [`frontend/`](../frontend/) (React + TypeScript single-page app). Python paths such as `app/core` below are relative to `backend/`. The split, its decisions and its steps are in [PLAN-2-frontend-backend-split.md](plan_files/PLAN-2-frontend-backend-split.md).
+
 ## 1. Layers
 
 ```mermaid
 flowchart TB
+    spa["Web app in the browser<br/>frontend/ (React, TypeScript)"]
+
     subgraph interfaces [Interfaces]
         cli["CLI<br/>app/cli"]
-        web["API and web pages<br/>app/web (FastAPI, Jinja2, HTMX)"]
+        web["JSON API<br/>app/web (FastAPI)"]
     end
 
     subgraph services [Services]
@@ -35,6 +39,7 @@ flowchart TB
         mysql[(MySQL 8)]
     end
 
+    spa -- "HTTP /api, JSON, cookies" --> web
     cli --> analysis
     cli --> accounts
     web --> analysis
@@ -51,7 +56,8 @@ flowchart TB
 
 | Layer | Folder | Responsibility | May use |
 | --- | --- | --- | --- |
-| Interfaces | `app/cli`, `app/web` | Read the input, show the output and the error messages | Services |
+| Web app | `frontend/` (separate project) | Pages, forms, live job progress, preferences, interface texts | The JSON API only, through the generated client |
+| Interfaces | `app/cli`, `app/web` | Read the input, return the output and the error messages (the API in JSON, with codes) | Services |
 | Services | `app/services` | One complete use case: prepares the shared store, creates the flow with the right stores, runs it and translates the errors | Core, persistence |
 | Core | `app/core` | Flow, nodes, prompts, Pydantic schemas, domain errors | Utilities, store interfaces |
 | Utilities | `app/utils` | One function per external service or computation | External libraries |
@@ -60,52 +66,93 @@ flowchart TB
 **Dependency rules**
 
 1. Dependencies only go downward: the core does not import FastAPI or the CLI; utilities do not import PocketFlow.
-2. CLI and web call the same services: no duplicated logic (roadmap, item 6.1).
+2. CLI and web call the same services: no duplicated logic (roadmap, item 6.1). The frontend holds no business rule the API does not also enforce: its checks (link format, file size) only give faster feedback.
 3. Nodes do not create connections: they receive the stores in the constructor. In Phase 3 the store is file-based, in Phase 5 it is MySQL; in tests it is in memory.
 4. Configuration is read in a single place (`app/config.py`) from environment variables (RNF-8, RNF-9).
 
-**Planned folder structure**
+**Folder structure**
 
 ```
-app/
-├── config.py              # settings from .env (Phase 3)
-├── core/
-│   ├── flow.py            # create_flow(report_store, transcript_store)
-│   ├── nodes.py
-│   ├── prompts.py         # PROMPT_VERSION and prompt texts
-│   ├── schemas.py         # VideoInfo, Transcript, Chunk, Summary, Report...
-│   └── errors.py          # AnalysisError and codes
-├── utils/
-│   ├── call_llm.py        # exists (Phase 0)
-│   ├── youtube.py
-│   ├── chunking.py
-│   ├── language.py
-│   ├── render.py
-│   └── templates/         # report.md.j2, report.html.j2
-├── db/
-│   ├── stores.py          # interfaces + file and in-memory stores (Phase 3)
-│   ├── database.py        # engine and sessions from DATABASE_URL (Phase 5)
-│   ├── models.py          # SQLAlchemy (Phase 5)
-│   ├── repositories.py    # SQL stores, history, users, sessions (Phase 5), jobs (Phase 6), SqlLlmLog
-│   └── migrations/        # Alembic: initial schema (Phase 5), analysis_jobs (Phase 6), avatar, LLM log
-├── services/
-│   ├── analysis.py
-│   ├── accounts.py        # register, login, logout (Phase 5)
-│   ├── backend.py         # MySQL if DATABASE_URL is set, otherwise files (Phase 5)
-│   ├── jobs.py            # web analyses: cache, deduplication, daily limit, worker (Phase 6)
-│   └── llm_log.py         # log of every analysis and LLM call: run context, file log
-├── cli/
-│   └── main.py            # analyze, register, login, logout, whoami, history, show, forget, logs
-└── web/                   # FastAPI: JSON API (Phase 6) and web pages (Phase 7)
-    ├── main.py            # create_app(): lifespan, CSRF cookie middleware, routers, /static
-    ├── deps.py            # session cookie, current user, CSRF check
-    ├── errors.py          # JSON errors under /api, HTML error pages elsewhere
-    ├── schemas.py         # request and response models (OpenAPI)
-    ├── templating.py      # Jinja2 environment and filters for the pages
-    ├── routes/            # API: auth, analyses, history, system; pages.py: the HTML pages
-    ├── templates/         # base, landing, home, job, report, history, login, register, error
-    └── static/            # app.css, app.js, vendor/ (Pico.css, HTMX)
+backend/
+├── main.py                # CLI entry point
+├── pyproject.toml, uv.lock, alembic.ini
+├── tests/, experiments/
+└── app/
+    ├── config.py              # settings from the repo-root .env; BACKEND_ROOT, REPO_ROOT; relative paths from backend/
+    ├── core/
+    │   ├── flow.py            # create_flow(report_store, transcript_store)
+    │   ├── nodes.py
+    │   ├── prompts.py         # PROMPT_VERSION and prompt texts
+    │   ├── schemas.py         # VideoInfo, Transcript, Chunk, Summary, Report...
+    │   └── errors.py          # AnalysisError and codes
+    ├── utils/
+    │   ├── call_llm.py        # exists (Phase 0)
+    │   ├── youtube.py
+    │   ├── chunking.py
+    │   ├── language.py
+    │   ├── render.py
+    │   └── templates/         # report.md.j2, report.html.j2
+    ├── db/
+    │   ├── stores.py          # interfaces + file and in-memory stores (Phase 3)
+    │   ├── database.py        # engine and sessions from DATABASE_URL (Phase 5)
+    │   ├── models.py          # SQLAlchemy (Phase 5)
+    │   ├── repositories.py    # SQL stores, history, users, sessions (Phase 5), jobs (Phase 6), SqlLlmLog
+    │   └── migrations/        # Alembic: initial schema (Phase 5), analysis_jobs (Phase 6), avatar, LLM log
+    ├── services/
+    │   ├── analysis.py
+    │   ├── accounts.py        # register, login, logout (Phase 5)
+    │   ├── backend.py         # MySQL if DATABASE_URL is set, otherwise files (Phase 5)
+    │   ├── jobs.py            # web analyses: cache, deduplication, daily limit, worker (Phase 6)
+    │   └── llm_log.py         # log of every analysis and LLM call: run context, file log
+    ├── cli/
+    │   └── main.py            # analyze, register, login, logout, whoami, history, show, forget, logs
+    └── web/                   # FastAPI JSON API (Phase 6, completed in TODO item 2)
+        ├── main.py            # create_app(): lifespan, CSRF cookie middleware, routers, frontend or API home
+        ├── deps.py            # session cookie, current user, CSRF check
+        ├── errors.py          # JSON errors {code, message, field}, message in the Accept-Language language
+        ├── messages.py        # Italian translations of the error messages
+        ├── schemas.py         # request and response models (OpenAPI)
+        ├── openapi.py         # exports the schema without a database (python -m app.web.openapi)
+        ├── frontend.py        # serves frontend/dist when FRONTEND_DIST is set
+        └── routes/            # auth, account (password, avatar), analyses (+ quota), history, system (+ limits)
+
+frontend/
+├── package.json, vite.config.ts, vitest.config.ts, components.json (shadcn/ui)
+├── index.html             # inline script: theme and language before the bundle
+├── openapi.json           # API schema, exported from the backend (test: always current)
+└── src/
+    ├── main.tsx, routes.tsx   # React Router, one lazy chunk per page
+    ├── api/               # schema.d.ts (generated), client.ts (CSRF, Accept-Language, errors), queries.ts
+    ├── components/        # AppShell, Sidebar, UserMenu, forms, RequireAuth; ui/ = shadcn/ui
+    ├── pages/             # landing, home, job, report, history, settings, login, register, errors (+ tests)
+    ├── i18n/              # it.json (English text is the key), report labels
+    ├── lib/               # preferences (theme, language, sidebar), YouTube links, formatting
+    ├── styles/globals.css # Tailwind v4 theme: teal brand, light and dark
+    └── test/              # MSW server, fixtures, render helper
 ```
+
+### 1.1 Frontend and backend
+
+```mermaid
+flowchart LR
+    subgraph dev [Development]
+        b1[Browser] -- "http://127.0.0.1:5173" --> vite[Vite dev server]
+        vite -- "/api, /docs, /openapi.json" --> api1[FastAPI :8000]
+    end
+    subgraph prod [Production: scripts/start.sh --prod]
+        b2[Browser] -- "http://127.0.0.1:8000" --> api2[FastAPI]
+        api2 -- "/api/*" --> routes[API routes]
+        api2 -- "/assets/*, other paths" --> dist[frontend/dist]
+    end
+```
+
+- **One origin.** In development the browser talks only to Vite, which forwards `/api`, `/docs` and `/openapi.json` to FastAPI. In production FastAPI serves the built app (`FRONTEND_DIST`): files under `/assets` are cached for a year (their names contain a hash), any other path that is not an API path gets `index.html` with `no-cache`, so deep links such as `/reports/12` work. A wrong API path still gets a JSON 404. No CORS is needed in either case, and the cookies are the same.
+- **Authentication.** Unchanged from Phase 6: an HttpOnly session cookie, and a double-submit CSRF token: the `csrftoken` cookie, readable by JavaScript, sent back in the `X-CSRF-Token` header by the client middleware on every write (`frontend/src/api/client.ts`).
+- **Contract.** `frontend/openapi.json` is exported from the app (`npm run gen:api`) and `openapi-typescript` turns it into `schema.d.ts`; `openapi-fetch` checks paths, parameters and bodies at compile time. A backend test fails when the file is out of date, so an API change cannot silently break the frontend.
+- **Server state.** TanStack Query caches the API data (`me`, history, reports, jobs, quota). The job page polls `GET /api/analyses/{id}` every 2 seconds while the job is queued or running. A 401 anywhere clears `me`, and private pages then redirect to `/login?next=…`.
+- **Who owns the texts.** The backend owns the error messages: it answers in the language of `Accept-Language` (Italian or English), with a stable `code` and the `field` the error belongs to, so forms show it under the right input. The frontend owns every interface text (`i18n/it.json`, English as the key; a test checks that every `t()` key has a translation). Report labels follow the summary language, not the interface language.
+- **Preferences.** Theme, interface language and sidebar state live in `localStorage` (`yve.theme`, `yve.lang`, `yve.sidebar`); an inline script in `index.html` applies the theme before the first paint, so there is no flash.
+- **No JavaScript.** The Phase 7 pages worked without JavaScript; the single-page app does not (a `<noscript>` message says so). This was accepted with the choice of the SPA. The API and the CLI are unaffected.
 
 ## 2. Main sequences
 
@@ -143,29 +190,34 @@ sequenceDiagram
     C-->>U: Markdown, HTML or JSON file, or error message
 ```
 
-### 2.2 Web analysis (Phase 6)
+### 2.2 Web analysis (Phase 6, frontend of TODO item 2)
 
-A new analysis takes from 10 seconds to about a minute, so the API does not keep the request open: it creates a job and the browser polls its status.
+A new analysis takes from 10 seconds to about a minute, so the API does not keep the request open: it creates a job and the web app polls its status.
 
 ```mermaid
 sequenceDiagram
-    actor U as Browser
+    actor P as User
+    participant U as Web app (React)
     participant A as FastAPI
     participant J as Background worker
     participant S as analysis.analyze
     participant D as MySQL
 
+    P->>U: paste a link, choose the language
+    U->>U: check the link (preview of the video)
     U->>A: POST /api/analyses {url, language} + X-CSRF-Token
     A->>A: check the link (no network)
     A->>D: report cached?
     alt cached
         A->>D: history entry
         A-->>U: 200, report
+        U->>P: report page
     else the user already has an active job for this video and language
         A-->>U: 202, the same job_id
     else new
         A->>D: count the user's jobs in 24 h (RNF-7), create job (queued)
         A-->>U: 202, job_id
+        U->>P: job page (/jobs/{job_id}): steps and elapsed time
         A->>J: start the job (after the response)
         J->>J: wait for a free slot and for other jobs on the same video
         J->>D: running
@@ -176,10 +228,11 @@ sequenceDiagram
             U->>A: GET /api/analyses/{job_id}
             A-->>U: status, then the report
         end
+        U->>P: report page, or the error with "Try again"
     end
 ```
 
-As implemented in Phase 6 ([app/services/jobs.py](../app/services/jobs.py)):
+As implemented in Phase 6 ([app/services/jobs.py](../backend/app/services/jobs.py)):
 - the worker is a FastAPI `BackgroundTasks` in the same process. The job runs in a worker thread, because the flow is blocking (sync nodes, sync database), and an `asyncio` task would freeze the server during the analysis;
 - at most `MAX_CONCURRENT_JOBS` analyses run together (a semaphore);
 - jobs on the same video and language run one at a time (a lock per key). Two users asking for the same new video get one job each, but the second finds the report of the first in the cache: the video is processed once;
@@ -222,7 +275,7 @@ sequenceDiagram
 
 ## 3. Data schema (final, Phase 5)
 
-Drafted in Phase 2.6, made final in Phase 5 with the SQLAlchemy models ([app/db/models.py](../app/db/models.py)) and the first Alembic migration. Compared with the roadmap (item 5.2) there are three extra tables:
+Drafted in Phase 2.6, made final in Phase 5 with the SQLAlchemy models ([app/db/models.py](../backend/app/db/models.py)) and the first Alembic migration. Compared with the roadmap (item 5.2) there are three extra tables:
 - `transcripts`, for RNF-11: the transcript is downloaded once and reused for other languages and prompt versions;
 - `sessions`, added in Phase 5: login sessions for the CLI now and for the web cookies in Phase 6;
 - `analysis_jobs`, added in Phase 6 with its own migration (`9eebcf9085e6`): web analyses in the background.

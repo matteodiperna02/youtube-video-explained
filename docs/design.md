@@ -85,7 +85,7 @@ Functions outside the framework, each with one job and testable on its own. Node
 | `format_for_llm(segments)` | `app/utils/chunking.py` | segments → text with `[m:ss]` markers | Inserts a marker about every 30 seconds: the model cites a marker instead of inventing a time |
 | `format_timestamp(seconds)` | `app/utils/chunking.py` | int → `"m:ss"` or `"h:mm:ss"` | The model had written `[102:00]`: the code formats the times |
 | `has_foreign_script(text)` | `app/utils/language.py` | text → bool | RNF-12 check: finds Cyrillic, Greek, CJK and similar characters in a text that should be in Italian or English |
-| `render_report(report, fmt)` | `app/utils/render.py` | report + `md` or `html` → string | Jinja2 templates, later reused by the frontend (Phase 7) |
+| `render_report(report, fmt)` | `app/utils/render.py` | report + `md` or `html` → string | Jinja2 templates (`backend/app/utils/templates/`); the web app downloads these exports through the API |
 | `TranscriptStore`, `ReportStore` | `app/db/stores.py` | `get`/`save` interfaces | Phase 3: JSON files in `data/`; Phase 5: MySQL. Nodes receive the store in the constructor, so tests can pass a fake store |
 
 **Metadata: YouTube Data API v3 instead of `yt-dlp`.** A decision left open in Phase 1, taken here.
@@ -322,7 +322,7 @@ Every external utility (`call_llm_structured`, `get_video_metadata`, `fetch_tran
 | Worker | `BackgroundTasks` | `BackgroundTasks` with a sync function, so it runs in a worker thread; `analyze` (with its own event loop), not `analyze_async` | The flow's sync nodes and the database calls block: inside the server's event loop they would freeze every other request during the analysis |
 | Concurrency | not planned | `MAX_CONCURRENT_JOBS` (default 2) | Limits parallel LLM spending and the requests to YouTube (RNF-11) |
 | Interrupted jobs | not planned | at startup, `queued`/`running` jobs become `error` / `job_interrupted` | After a restart nobody would finish them, and the browser would poll forever |
-| CSRF | "CSRF protection" | double-submit cookie: `csrftoken` cookie + `X-CSRF-Token` header on every POST and DELETE | No server-side state and works with HTMX (Phase 7). The session cookie is also `HttpOnly` and `SameSite=Lax` |
+| CSRF | "CSRF protection" | double-submit cookie: `csrftoken` cookie + `X-CSRF-Token` header on every POST and DELETE | No server-side state; the web app's API client sends the header (`frontend/src/api/client.ts`). The session cookie is also `HttpOnly` and `SameSite=Lax` |
 | New error codes | 10 codes | plus `daily_limit` (HTTP 429), `job_interrupted`, `internal_error` | Same message mechanism in `it` and `en` |
 | `analysis_jobs.report_id` | FK | FK `ON DELETE SET NULL` | Deleting a report must not delete the record of the job that produced it |
 
@@ -335,3 +335,16 @@ Every external utility (`call_llm_structured`, `get_video_metadata`, `fetch_tran
 | Embedded player | iframe in the report | thumbnail first, iframe created on click or on a timestamp | No YouTube request or cookie until the user wants the video |
 | Interface language | not decided | English interface; report labels in the summary language; errors in the language of the analysis | See [07-web-frontend.md, decisions](phases/07-web-frontend.md#3-decisions-made) |
 | `/` | redirect to `/docs` (Phase 6) | landing page (anonymous) or home with the URL field (logged in) | The site has pages now; `/docs` is linked in the footer |
+
+## 12. Frontend and backend split (TODO item 2)
+
+The Phase 7 pages (Jinja2, Pico.css, HTMX, `routes/pages.py`) were replaced by a React + TypeScript single-page app in `frontend/`, and the Python code moved to `backend/`. Plan: [PLAN-2-frontend-backend-split.md](plan_files/PLAN-2-frontend-backend-split.md); how the two parts work together: [architecture.md, section 1.1](architecture.md#11-frontend-and-backend).
+
+| Point | Phase 7 | Now | Reason |
+| --- | --- | --- | --- |
+| How pages get data | `routes/pages.py` calls the services | the web app calls the JSON API; the API calls the services | The frontend is a separate client, like the CLI; one contract (OpenAPI) for both sides |
+| Job progress | HTML fragment, `204` while unchanged, `HX-Redirect` | `GET /api/analyses/{job_id}` every 2 seconds (TanStack Query), as first designed | JSON is what the API already gives; the page redraws only what changed |
+| Error messages | errors in the language of the analysis | the API answers in the `Accept-Language` language (the interface language), with `code` and `field` | Messages match the interface around them; `field` puts the error under its input |
+| `/` | landing or home page | the web app; with no built frontend, `/` gives JSON with a link to `/docs` | The API alone has no pages |
+| New endpoints | — | `GET /api/limits` (public), `GET /api/analyses/quota`, `/api/account/*` (password, avatar), `?download=true` on the export | The pages called the services directly for these; the web app needs them through the API |
+| Without JavaScript | the pages worked | the web app needs JavaScript | Accepted with the choice of a single-page app |

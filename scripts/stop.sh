@@ -7,13 +7,16 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 PORT="${PORT:-8000}"
+FRONTEND_PORT=5173
 
-# Web server, if it is still running in another terminal.
-pids="$(lsof -tiTCP:"$PORT" -sTCP:LISTEN 2>/dev/null || true)"
-if [[ -n "$pids" ]]; then
-  echo "==> Stopping the web server on port $PORT"
-  kill $pids
-fi
+# API and Vite servers, if they are still running in another terminal.
+for p in "$PORT" "$FRONTEND_PORT"; do
+  pids="$(lsof -tiTCP:"$p" -sTCP:LISTEN 2>/dev/null || true)"
+  if [[ -n "$pids" ]]; then
+    echo "==> Stopping the server on port $p"
+    kill $pids
+  fi
+done
 
 if ! docker info >/dev/null 2>&1; then
   echo "==> Docker is not running: nothing else to stop."

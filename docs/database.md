@@ -11,9 +11,9 @@ Reference for the MySQL database added in Phase 5 and extended in Phase 6 (`anal
 | Character set | `utf8mb4`, collation `utf8mb4_0900_ai_ci` (emoji and any script in titles) |
 | Databases | `yve` (development), `yve_test` (tests, reset by every MySQL test run) |
 | Application user | `yve_app`: all rights on `yve` and `yve_test` only, never root |
-| Schema source | SQLAlchemy models in [app/db/models.py](../app/db/models.py) |
-| Migrations | Alembic, [app/db/migrations/versions/](../app/db/migrations/versions/); revisions `386a8b08dd4e` (initial schema, Phase 5), `9eebcf9085e6` (`analysis_jobs`, Phase 6), `5c1f0e2a7b3d` (`users.avatar_file`, Phase 7c) and `7d4e2b9c1a6f` (analysis log, current) |
-| Access from code | [app/db/repositories.py](../app/db/repositories.py), chosen by [app/services/backend.py](../app/services/backend.py) when `DATABASE_URL` is set |
+| Schema source | SQLAlchemy models in [app/db/models.py](../backend/app/db/models.py) |
+| Migrations | Alembic, [app/db/migrations/versions/](../backend/app/db/migrations/versions/); revisions `386a8b08dd4e` (initial schema, Phase 5), `9eebcf9085e6` (`analysis_jobs`, Phase 6), `5c1f0e2a7b3d` (`users.avatar_file`, Phase 7c) and `7d4e2b9c1a6f` (analysis log, current) |
+| Access from code | [app/db/repositories.py](../backend/app/db/repositories.py), chosen by [app/services/backend.py](../backend/app/services/backend.py) when `DATABASE_URL` is set |
 
 The same models also run on in-memory SQLite in the fast tests. The only differences: `BIGINT` keys become `INTEGER` (SQLite auto-increments only `INTEGER PRIMARY KEY`) and `DATETIME(6)` becomes SQLite's text datetime.
 
@@ -81,7 +81,7 @@ Cardinalities are in (min, max) notation, read from the entity next to them: a u
 | produces | ANALYSIS JOB – REPORT | N : 1, optional | Only a `done` job has a report. Several jobs can point to the same report (two languages are two reports; the same report again comes from the cache, without a job). |
 
 Business rules that the schema alone does not enforce (checked by the code):
-- `language` is `it` or `en` (Pydantic `Literal` in [app/core/schemas.py](../app/core/schemas.py));
+- `language` is `it` or `en` (Pydantic `Literal` in [app/core/schemas.py](../backend/app/core/schemas.py));
 - a user sees a report only through their own history (`HistoryRepository.get_report`);
 - expired sessions are refused, and deleted at the next login of any user;
 - a video longer than `MAX_VIDEO_SECONDS` never gets a report;
@@ -258,7 +258,7 @@ Unique `(video_id, language_code, is_generated)`: saving the same track again ov
 | `id` | `BIGINT` PK | The id shown by `history` and used by `show <id>`. |
 | `video_id` | `BIGINT` FK → `videos.id`, `ON DELETE CASCADE` | |
 | `language` | `CHAR(2)` | Summary language: `it` or `en`. |
-| `prompt_version` | `VARCHAR(16)` | `PROMPT_VERSION` in [app/core/prompts.py](../app/core/prompts.py) (now `v2`). A new version means new reports; the old ones stay. |
+| `prompt_version` | `VARCHAR(16)` | `PROMPT_VERSION` in [app/core/prompts.py](../backend/app/core/prompts.py) (now `v2`). A new version means new reports; the old ones stay. |
 | `model` | `VARCHAR(64)` | LLM that wrote the summary (`gpt-5.4-mini`). |
 | `report` | `JSON` | Canonical report: `{video, summary, meta}` (example in [section 5.2](#52-a-full-report-value)). |
 | `input_tokens` | `INT` | Sum over all LLM calls (Map-Reduce included). |
@@ -302,7 +302,7 @@ Reports taken from the cache create no job, so they do not count toward the limi
 
 ### 4.1 Analysis log (TODO item 1)
 
-Written by [app/services/llm_log.py](../app/services/llm_log.py) and `SqlLlmLog` in [app/db/repositories.py](../app/db/repositories.py); read with `python main.py logs`. Plan and decisions: [PLAN-1-llm-log.md](plan_files/PLAN-1-llm-log.md).
+Written by [app/services/llm_log.py](../backend/app/services/llm_log.py) and `SqlLlmLog` in [app/db/repositories.py](../backend/app/db/repositories.py); read with `python main.py logs`. Plan and decisions: [PLAN-1-llm-log.md](plan_files/PLAN-1-llm-log.md).
 
 ```mermaid
 erDiagram
@@ -402,7 +402,7 @@ Managed by Alembic: one row with the revision the schema is at (`7d4e2b9c1a6f`).
 
 ## 5. Sample data
 
-The development database `yve` is still empty: real runs are waiting for YouTube to unblock the IP. The rows below come from the test database `yve_test`, filled by [experiments/sample_db.py](../experiments/sample_db.py):
+The development database `yve` is still empty: real runs are waiting for YouTube to unblock the IP. The rows below come from the test database `yve_test`, filled by [experiments/sample_db.py](../backend/experiments/sample_db.py):
 - it rebuilds the schema with the Alembic migrations;
 - it writes through the app's own repositories and account service, so the rows have the same shape as real ones;
 - it calls neither YouTube nor the LLM;
@@ -420,6 +420,7 @@ Besides the 8 jobs that produced a report, there are two more: one ended in `you
 To regenerate it, and to see the first 5 rows of the real database:
 
 ```bash
+cd backend
 uv run python experiments/sample_db.py seed                           # rebuild and fill yve_test
 uv run python experiments/sample_db.py snapshot                       # first 5 rows, Markdown
 uv run python experiments/sample_db.py snapshot --url "$DATABASE_URL" # same, on the real yve
