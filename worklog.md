@@ -941,3 +941,7 @@ Plan: `docs/plan_files/PLAN-2-frontend-backend-split.md`. Author's choices (2026
 2. A failed analysis (for example a video without a transcript) to see the error and "Try again".
 3. `scripts/start.sh --prod` once, from a fresh clone if possible (Node and `npm ci` included).
 4. Two test users were created in the development database by the browser checks (`smoke…@example.com`, `shots…@example.com`): delete them if not wanted.
+
+**Follow-up: complete README (author's request)**
+
+- `README.md` rewritten as the complete entry point: features, how it works (diagram), tech stack, quick start and script options, every `.env` setting with its default, a guide to the web app, CLI commands, the API endpoints with authentication and error codes, development (backend, frontend, API contract, texts, production build), database, analysis log, layout, a map of the documentation, phases (7c, the analysis log and the split included) and troubleshooting. Facts checked against the code (CLI help, OpenAPI paths, settings, limits); every relative link checked.
