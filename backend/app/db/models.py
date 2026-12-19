@@ -126,8 +126,24 @@ class ReportRow(Base):
     video: Mapped[Video] = relationship()
 
 
+class Project(Base):
+    """A folder of the user's reports (TODO item 7), like the projects of the Claude app."""
+
+    __tablename__ = "projects"
+    __table_args__ = (UniqueConstraint("user_id", "name"),)
+
+    id: Mapped[int] = mapped_column(BigIntPK, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    name: Mapped[str] = mapped_column(String(60))
+    created_at: Mapped[datetime] = mapped_column(Timestamp, default=utcnow)
+
+
 class UserReport(Base):
-    """One history entry per (user, report): asking again updates `requested_at`."""
+    """One history entry per (user, report): asking again updates `requested_at`.
+
+    The name the user gave the video and its project belong to the entry, not to the
+    shared cached report (TODO item 7).
+    """
 
     __tablename__ = "user_reports"
     __table_args__ = (
@@ -140,6 +156,11 @@ class UserReport(Base):
     report_id: Mapped[int] = mapped_column(ForeignKey("reports.id", ondelete="CASCADE"), index=True)
     requested_at: Mapped[datetime] = mapped_column(Timestamp, default=utcnow)
     is_favorite: Mapped[bool] = mapped_column(Boolean, default=False)
+    custom_title: Mapped[str | None] = mapped_column(String(200))  # None: the video title
+    # Deleting a project keeps its reports in the history, outside any project.
+    project_id: Mapped[int | None] = mapped_column(
+        ForeignKey("projects.id", ondelete="SET NULL"), index=True
+    )
 
     report: Mapped[ReportRow] = relationship()
 

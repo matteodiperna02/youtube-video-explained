@@ -9,6 +9,10 @@ export const defaultHandlers = [
   http.get('*/api/limits', () => HttpResponse.json({ daily_limit: 20, max_video_seconds: 10800 })),
   http.get('*/api/analyses/quota', () => HttpResponse.json(quota)),
   http.get('*/api/history', () => HttpResponse.json({ items: [historyItem()] })),
+  http.get('*/api/history/:id/entry', ({ params }) =>
+    HttpResponse.json(historyItem({ report_id: Number(params.id) })),
+  ),
+  http.get('*/api/projects', () => HttpResponse.json({ items: [] })),
   http.post('*/api/auth/logout', () => new HttpResponse(null, { status: 204 })),
 ]
 

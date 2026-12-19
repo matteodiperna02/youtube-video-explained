@@ -21,6 +21,7 @@ export type User = Schemas['UserOut']
 export type Analysis = Schemas['AnalysisOut']
 export type HistoryItem = Schemas['HistoryItemOut']
 export type Quota = Schemas['QuotaOut']
+export type Project = Schemas['ProjectOut']
 export type Report = Schemas['Report']
 
 export const CSRF_COOKIE = 'csrftoken'

@@ -1004,3 +1004,31 @@ Plan: `docs/plan_files/PLAN-2-frontend-backend-split.md`. Author's choices (2026
 
 - The favicon was already the SVG of the header logo, but SVG favicons are not used everywhere (Safari for one), and phones had no icon. From that same SVG, rendered in headless Chromium: `favicon.ico` (16, 32, 48 px), `apple-touch-icon.png` (180 px) and `icon-192.png` / `icon-512.png` (full-bleed squares with the mark at 80%: iOS and Android round the corners themselves), and `site.webmanifest` (name, icons, teal theme color).
 - `index.html` links the ICO, the SVG, the Apple icon and the manifest, plus `theme-color`. Files are in `frontend/public/`, so Vite serves them in development and FastAPI from `dist/` in production.
+
+## TODO items 6 and 7 - Sidebar divider; rename, delete and projects (implemented, browser check pending)
+
+**Database** (migration `3b8f6d2e9a41`, tried down and up on MySQL; `alembic check` clean)
+
+- New table `projects` (`id`, `user_id` → users `ON DELETE CASCADE`, `name` up to 60 characters, `created_at`; unique `(user_id, name)`).
+- `user_reports`: new `custom_title` (`VARCHAR(200)`, null = the title of the video) and `project_id` (→ projects, `ON DELETE SET NULL`, indexed). The name and the project belong to the user's history entry, not to the shared cached report: another user with the same report sees the YouTube title, and the exports (PDF, Markdown, HTML, JSON) keep it too. Asking for the video again keeps the name and the project; removing it from the history forgets them.
+
+**Backend**
+
+- `HistoryRepository`: the entry has `title` (the name given, else the video title), `original_title` and `project_id`; the search matches the name shown (`COALESCE(custom_title, title)`); `list(project_id=…)`, `get`, `update(title=…, project_id=…)` (only the arguments given change; a project of another user is refused).
+- New `ProjectRepository`: list by name with the number of videos, create, rename, delete (the entries go out of the project; done explicitly too, as SQLite does not enforce `SET NULL` by default). Names are unique per user ignoring letter case; double spaces are tidied up.
+- API: `PATCH /api/history/{id}` (`title`, `project_id`; only the fields sent), `GET /api/history/{id}/entry`, `GET /api/history?project_id=`, and `GET/POST /api/projects`, `GET/PATCH/DELETE /api/projects/{id}`. New error codes `invalid_title`, `project_not_found`, `project_name_taken` (409), `invalid_project_name`, with Italian messages. OpenAPI schema and frontend types regenerated.
+
+**Frontend**
+
+- Sidebar (item 6): a line between the menu and the projects, and one above "Recent".
+- Sidebar, "Projects" section: the user's projects with a folder icon and the number of videos, **+** to create one (then it opens); with no projects, a "Group your videos in a project" button.
+- Sidebar, "Recent": pointing at a video (or tabbing to it) shows three icons, always visible on touch screens; the title makes room for them. **Pencil**: the name becomes a field in place, selected; Enter or leaving the field saves, Escape cancels, empty brings back the YouTube title. **Folder**: a menu with the projects (the current one checked), "New project…" (creates it and moves the video into it) and "Remove from the project". **Trash**: a confirmation ("it leaves your history, with the name you gave it and its project; you can analyze it again at no cost"), then a toast; if that report was open, the page goes to the history.
+- New project page `/projects/:id`: folder header, name with a pencil to rename it in place, number of videos, "Delete the project" with a confirmation (its videos stay in the history); its videos as cards with the same three actions (the pencil opens a dialog there); an empty state that says how to add videos.
+- Report page: the name the user gave as title, "On YouTube: …" under it when renamed, and a link to its project above it.
+- Shared pieces in `components/VideoActions.tsx` (inline rename, name dialog, delete confirmation, folder menu), `hooks/use-rename-video.ts`, `lib/limits.ts`. Italian texts added.
+
+**Checks**
+
+- Backend: 293 green tests on SQLite and MySQL. New `test_projects.py` (8 tests): rename personal and reversible (search by the new name, exports with the YouTube title, another user unaffected), name kept on a new request and forgotten after a removal, rename errors (Italian message, 404, CSRF), projects group reports (filter, counts, rename does not move), rename and delete a project (videos stay), name checks (case-insensitive duplicates 409, empty or too long 422), privacy between users, login required.
+- Frontend: 82 green tests. New `library.test.tsx` (10 tests): the two lines in the sidebar, rename in place with Enter, Escape cancels, delete with confirmation from the open report, move to a project, create a project with a taken name and then a free one, the project page (videos, rename, delete), empty and unknown project, the report page with the given name and the project. `tsc`, oxlint, Prettier and build clean.
+- Screenshots in headless Chromium with the API mocked: sidebar with projects and the icons on a hovered video, the folder menu, the rename field, the project page; light and dark.

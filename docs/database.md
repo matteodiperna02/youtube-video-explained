@@ -104,8 +104,11 @@ transcripts  (id PK, video_id FK → videos, language_code, is_generated, segmen
 reports      (id PK, video_id FK → videos, language, prompt_version, model, report,
               input_tokens, output_tokens, cost_usd, created_at)
               UQ (video_id, language, prompt_version)
-user_reports (id PK, user_id FK → users, report_id FK → reports, requested_at, is_favorite)
+user_reports (id PK, user_id FK → users, report_id FK → reports, requested_at, is_favorite,
+              custom_title, project_id FK → projects (nullable))
               UQ (user_id, report_id)
+projects     (id PK, user_id FK → users, name, created_at)
+              UQ (user_id, name)
 analysis_jobs (id PK, user_id FK → users, youtube_id, language, status, error_code,
               report_id FK → reports (nullable), created_at, updated_at)
 analysis_runs (id PK, source, user_id FK → users (nullable), job_id FK → analysis_jobs
@@ -128,6 +131,8 @@ erDiagram
     users ||--o{ sessions : "user_id"
     users ||--o{ user_reports : "user_id"
     reports ||--o{ user_reports : "report_id"
+    users ||--o{ projects : "user_id"
+    projects |o--o{ user_reports : "project_id"
     videos ||--o{ transcripts : "video_id"
     videos ||--o{ reports : "video_id"
     users ||--o{ analysis_jobs : "user_id"
@@ -183,6 +188,14 @@ erDiagram
         bigint report_id FK
         datetime(6) requested_at
         tinyint(1) is_favorite
+        varchar(200) custom_title "nullable"
+        bigint project_id FK "nullable"
+    }
+    projects {
+        bigint id PK
+        bigint user_id FK
+        varchar(60) name
+        datetime(6) created_at
     }
     analysis_jobs {
         char(36) id PK "UUID4"
@@ -277,8 +290,23 @@ Unique `(video_id, language, prompt_version)` is the **cache key**: before calli
 | `report_id` | `BIGINT` FK → `reports.id`, `ON DELETE CASCADE` | Index `ix_user_reports_report_id`. |
 | `requested_at` | `DATETIME(6)` | Last time the user asked for this report: the history is sorted by it. |
 | `is_favorite` | `TINYINT(1)` | Not used yet (planned for the web UI). |
+| `custom_title` | `VARCHAR(200)`, nullable | The name the user gave the video (TODO item 7). `NULL`: the title of the video. Only this user sees it: the shared report keeps its title. |
+| `project_id` | `BIGINT` FK → `projects.id`, `ON DELETE SET NULL`, nullable | The user's project the video is in (at most one). Index `ix_user_reports_project_id`. |
 
-Unique `(user_id, report_id)`: one entry per user and report. Index `ix_user_reports_user_id_requested_at` serves the history query (`WHERE user_id = ? ORDER BY requested_at DESC`).
+Unique `(user_id, report_id)`: one entry per user and report. Index `ix_user_reports_user_id_requested_at` serves the history query (`WHERE user_id = ? ORDER BY requested_at DESC`). The name and the project belong to the entry: asking for the video again keeps them, removing it from the history forgets them.
+
+### `projects` (TODO item 7)
+
+Folders of a user's reports, like the projects of the Claude app.
+
+| Column | Type | Description |
+| --- | --- | --- |
+| `id` | `BIGINT` PK | |
+| `user_id` | `BIGINT` FK → `users.id`, `ON DELETE CASCADE` | |
+| `name` | `VARCHAR(60)` | 1-60 characters, spaces tidied up. |
+| `created_at` | `DATETIME(6)` | |
+
+Unique `(user_id, name)`; the API also refuses the same name with other letter case. Deleting a project sets `project_id` to `NULL` in its entries (the repository does it too, because SQLite does not enforce `ON DELETE SET NULL` by default): the videos stay in the history. Migration `3b8f6d2e9a41`.
 
 ### `analysis_jobs` (Phase 6)
 

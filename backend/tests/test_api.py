@@ -465,6 +465,9 @@ def test_openapi_documents_every_endpoint(client):
         "/api/analyses/{job_id}",
         "/api/history",
         "/api/history/{report_id}",
+        "/api/history/{report_id}/entry",
+        "/api/projects",
+        "/api/projects/{project_id}",
         "/api/health",
         "/api/limits",
     }

@@ -40,8 +40,9 @@ Built step by step with [PocketFlow](https://github.com/The-Pocket/PocketFlow) (
 - Home page with a preview of the recognized video while you type, the summary language and how many new analyses you have left today.
 - Live progress of the analysis, as it really goes: video details, transcript, summary (for long videos, "part 3 of 8"), saving, each with its time; on errors, the step where it stopped and "Try again".
 - Report page with an embedded player that loads YouTube only when you click: every timestamp jumps to that moment. Table of contents that follows your reading, copy, download, the same video in the other language.
-- History with search by title; remove a report from your history.
-- Light, dark or system theme; English or Italian interface; collapsible sidebar with your recent videos; works on phones.
+- History with search by name; remove a report from your history.
+- Rename a video for yourself (pencil), delete it (trash), group videos in **projects** (folder), from the sidebar; each project has its own page.
+- Light, dark or system theme; English or Italian interface; collapsible sidebar with your projects and recent videos; works on phones.
 
 **Limits and safety**
 - At most `DAILY_ANALYSIS_LIMIT` new analyses per user in 24 hours (reports from the cache are free) and `MAX_CONCURRENT_JOBS` analyses at the same time on the server.
@@ -143,8 +144,9 @@ Never commit `.env`: it is ignored by git.
 2. On the **home page**, paste a YouTube link. The video preview appears as soon as the link is recognized. Choose the summary language and press **Analyze**.
 3. A cached video opens at once. A new one opens the **analysis page**: the title of the video, the stages it really goes through with their times (for long videos, how many parts are summarized out of how many), usually 10 to 60 seconds. On an error you see where it stopped and why, and **Try again**.
 4. On the **report page**, click a timestamp to play the video from that moment. Use the table of contents, copy the report, download it (PDF, Markdown, JSON), or open it in the other language.
-5. **History** lists every video you analyzed, newest first, with search by title. Removing a report from your history does not delete it for others.
-6. **Settings**: profile picture (PNG, JPEG, WebP or GIF, at most 5 MB), password, theme and language. The theme, the language and the sidebar state are saved in the browser.
+5. **History** lists every video you analyzed, newest first, with search by name. Removing a report from your history does not delete it for others.
+6. In the sidebar, point at a recent video for three icons: the **pencil** renames it in place (Enter saves, Escape cancels; an empty name brings back the YouTube title), the **folder** moves it to a project or makes a new one, the **trash** deletes it from your history after a confirmation. The name is only yours: the report and its downloads keep the title of the video. **Projects** are folders: create one with **+**, open it to see its videos, rename or delete it (its videos stay in your history). On phones the icons are always visible.
+7. **Settings**: profile picture (PNG, JPEG, WebP or GIF, at most 5 MB), password, theme and language. The theme, the language and the sidebar state are saved in the browser.
 
 ## Command line
 
@@ -186,13 +188,17 @@ FastAPI, JSON only, under `/api`. Interactive documentation at `/docs`, schema a
 | `GET /api/analyses/quota` | ✓ | New analyses left today |
 | `POST /api/analyses` | ✓ | Analyze `{url, language}`: `200` with the report if cached, otherwise `202` with a `job_id` |
 | `GET /api/analyses/{job_id}` | ✓ | Job status: `queued`, `running`, `done` (with the report) or `error` (with the code); `progress`: current stage, stages reached with their start, chunks done out of total, video details |
-| `GET /api/history` | ✓ | Your analyzed videos, newest first (`search` filters by title, `limit` up to 200) |
+| `GET /api/history` | ✓ | Your analyzed videos, newest first (`search` filters by the name shown, `limit` up to 200, `project_id` keeps one project) |
 | `GET /api/history/{report_id}` | ✓ | A report: `format=json` (default), `md`, `html` or `pdf`; `download=true` to save it as a file |
+| `GET /api/history/{report_id}/entry` | ✓ | Your entry of a report: the name shown, the YouTube title, the project |
+| `PATCH /api/history/{report_id}` | ✓ | Rename `{title}` (null or empty: the YouTube title) and/or move `{project_id}` (null: no project) |
 | `DELETE /api/history/{report_id}` | ✓ | Remove a report from your history |
+| `GET`, `POST /api/projects` | ✓ | Your projects (by name, with their number of videos); create one `{name}` |
+| `GET`, `PATCH`, `DELETE /api/projects/{project_id}` | ✓ | A project; rename it `{name}`; delete it (its videos stay in the history) |
 
-**Authentication.** Login sets an HttpOnly session cookie. Every `POST`, `PUT` and `DELETE` must also send the value of the `csrftoken` cookie in the `X-CSRF-Token` header (double-submit). The web app does this for you.
+**Authentication.** Login sets an HttpOnly session cookie. Every `POST`, `PUT`, `PATCH` and `DELETE` must also send the value of the `csrftoken` cookie in the `X-CSRF-Token` header (double-submit). The web app does this for you.
 
-**Errors.** Always `{"error": {"code": "...", "message": "...", "field": "..." | null}}` with the right HTTP status. `code` is stable and meant for programs; `message` is in the language of `Accept-Language` (Italian or English); `field` names the input the error belongs to. Analysis codes: `invalid_url`, `unsupported_url`, `video_not_found`, `video_unplayable`, `age_restricted`, `video_too_long`, `no_transcript`, `youtube_blocked`, `youtube_unavailable`, `summary_failed`, `daily_limit` (HTTP 429), `job_interrupted`, `internal_error`. Account codes: `invalid_email`, `password_too_short`, `password_too_long`, `email_taken`, `invalid_credentials`, `wrong_password`, `same_password`, `invalid_avatar`.
+**Errors.** Always `{"error": {"code": "...", "message": "...", "field": "..." | null}}` with the right HTTP status. `code` is stable and meant for programs; `message` is in the language of `Accept-Language` (Italian or English); `field` names the input the error belongs to. Analysis codes: `invalid_url`, `unsupported_url`, `video_not_found`, `video_unplayable`, `age_restricted`, `video_too_long`, `no_transcript`, `youtube_blocked`, `youtube_unavailable`, `summary_failed`, `daily_limit` (HTTP 429), `job_interrupted`, `internal_error`. Account codes: `invalid_email`, `password_too_short`, `password_too_long`, `email_taken`, `invalid_credentials`, `wrong_password`, `same_password`, `invalid_avatar`. History and project codes: `report_not_found`, `invalid_title`, `project_not_found`, `project_name_taken` (HTTP 409), `invalid_project_name`.
 
 ## Development
 

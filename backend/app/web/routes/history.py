@@ -9,7 +9,15 @@ from app.core.schemas import Report
 from app.utils.render import render_report
 from app.web.deps import Ctx, CurrentUser, verify_csrf
 from app.web.errors import ApiError
-from app.web.schemas import ErrorOut, HistoryItemOut, HistoryOut
+from app.web.schemas import (
+    TITLE_MAX,
+    ErrorOut,
+    HistoryItemOut,
+    HistoryOut,
+    HistoryPatchIn,
+)
+
+assert TITLE_MAX == 200  # the messages below say it
 
 router = APIRouter(
     prefix="/api/history",
@@ -32,12 +40,54 @@ def _not_found(report_id: int) -> ApiError:
 def list_history(
     user: CurrentUser,
     ctx: Ctx,
-    search: Annotated[str | None, Query(max_length=200, description="Filter by title")] = None,
+    search: Annotated[str | None, Query(max_length=200, description="Filter by name")] = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
+    project_id: Annotated[int | None, Query(ge=1, description="Only this project")] = None,
 ) -> HistoryOut:
-    """Most recent request first. Reopening a report costs nothing."""
-    entries = ctx.backend.history.list(user.id, search=search, limit=limit)
+    """Most recent request first. Reopening a report costs nothing. `search` matches the
+    name shown (the one you gave, or the video title)."""
+    entries = ctx.backend.history.list(user.id, search=search, limit=limit, project_id=project_id)
     return HistoryOut(items=[HistoryItemOut.from_entry(e) for e in entries])
+
+
+@router.get("/{report_id}/entry", summary="Your entry of a report", responses=NOT_FOUND)
+def get_entry(report_id: ReportId, user: CurrentUser, ctx: Ctx) -> HistoryItemOut:
+    """The name you gave the video and its project, as in the history list."""
+    entry = ctx.backend.history.get(user.id, report_id)
+    if entry is None:
+        raise _not_found(report_id)
+    return HistoryItemOut.from_entry(entry)
+
+
+@router.patch(
+    "/{report_id}",
+    summary="Rename a video or move it to a project",
+    responses={
+        403: {"model": ErrorOut, "description": "Missing or wrong CSRF token"},
+        422: {"model": ErrorOut, "description": "Name too long (`invalid_title`)"},
+    }
+    | NOT_FOUND,
+)
+def update_entry(
+    report_id: ReportId, body: HistoryPatchIn, user: CurrentUser, ctx: Ctx
+) -> HistoryItemOut:
+    """Only the fields sent change. The name and the project are yours: the shared
+    report, and its exports, keep the title of the video."""
+    changes = {}
+    if "title" in body.model_fields_set:
+        if body.title and len(body.title.strip()) > TITLE_MAX:
+            raise ApiError(
+                422, "invalid_title", "The name can have at most 200 characters.", "title"
+            )
+        changes["title"] = body.title
+    if "project_id" in body.model_fields_set:
+        changes["project_id"] = body.project_id
+    entry = ctx.backend.history.update(user.id, report_id, **changes)
+    if entry is None:  # not in the history, or a project that is not yours
+        if "project_id" in changes and ctx.backend.history.get(user.id, report_id):
+            raise ApiError(404, "project_not_found", "No project with this id among yours.")
+        raise _not_found(report_id)
+    return HistoryItemOut.from_entry(entry)
 
 
 @router.get(

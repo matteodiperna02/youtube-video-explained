@@ -1,4 +1,4 @@
-import type { Analysis, HistoryItem, Quota, Report, User } from '@/api/client'
+import type { Analysis, HistoryItem, Project, Quota, Report, User } from '@/api/client'
 
 export const VIDEO_ID = 'dQw4w9WgXcQ'
 
@@ -51,6 +51,16 @@ export const historyItem = (overrides: Partial<HistoryItem> = {}): HistoryItem =
   language: 'it',
   requested_at: '2026-12-18T10:00:00Z',
   is_favorite: false,
+  original_title: report.video.title,
+  project_id: null,
+  ...overrides,
+})
+
+export const project = (overrides: Partial<Project> = {}): Project => ({
+  id: 3,
+  name: 'Biology',
+  created_at: '2026-12-19T10:00:00Z',
+  report_count: 0,
   ...overrides,
 })
 

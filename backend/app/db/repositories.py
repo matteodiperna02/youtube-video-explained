@@ -26,6 +26,7 @@ from app.db.models import (
     AnalysisRun,
     LlmCall,
     LlmCallPayload,
+    Project,
     ReportRow,
     Session,
     TranscriptRow,
@@ -166,13 +167,36 @@ class SqlReportStore:
 class HistoryEntry:
     report_id: int
     youtube_id: str
-    title: str | None
+    title: str | None  # the name the user gave, else the video title
     channel: str | None
     thumbnail_url: str | None
     duration_seconds: int | None
     language: str
     requested_at: datetime
     is_favorite: bool
+    original_title: str | None = None  # the video title on YouTube
+    project_id: int | None = None
+
+
+UNCHANGED = object()  # `update` argument not given
+
+
+@dataclass
+class ProjectEntry:
+    id: int
+    name: str
+    created_at: datetime
+    report_count: int
+
+
+class ProjectNameTaken(Exception):
+    """The user already has a project with this name."""
+
+
+def _like(search: str) -> str:
+    """LIKE pattern for `search`: wildcards escaped, so "100%" does not match everything."""
+    pattern = search.lower().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f"%{pattern}%"
 
 
 class SqlHistoryStore:
@@ -204,35 +228,79 @@ class HistoryRepository:
     def __init__(self, factory: sessionmaker[DbSession]):
         self.factory = factory
 
-    def list(self, user_id: int, search: str | None = None, limit: int = 50) -> list[HistoryEntry]:
-        """Most recent first; `search` matches the title, case-insensitive (RF-13)."""
-        query = (
+    def _query(self, user_id: int):
+        return (
             select(UserReport, ReportRow, Video)
             .join(ReportRow, UserReport.report_id == ReportRow.id)
             .join(Video, ReportRow.video_id == Video.id)
             .where(UserReport.user_id == user_id)
+        )
+
+    @staticmethod
+    def _entry(entry: UserReport, report: ReportRow, video: Video) -> HistoryEntry:
+        return HistoryEntry(
+            report_id=report.id,
+            youtube_id=video.youtube_id,
+            title=entry.custom_title or video.title,
+            channel=video.channel,
+            thumbnail_url=video.thumbnail_url,
+            duration_seconds=video.duration_seconds,
+            language=report.language,
+            requested_at=entry.requested_at,
+            is_favorite=entry.is_favorite,
+            original_title=video.title,
+            project_id=entry.project_id,
+        )
+
+    def list(
+        self,
+        user_id: int,
+        search: str | None = None,
+        limit: int = 50,
+        project_id: int | None = None,
+    ) -> list[HistoryEntry]:
+        """Most recent first; `search` matches the name shown (the one the user gave, or
+        the video title), case-insensitive (RF-13); `project_id` keeps one project."""
+        query = (
+            self._query(user_id)
             .order_by(UserReport.requested_at.desc(), UserReport.id.desc())
             .limit(limit)
         )
         if search:
-            # Escape LIKE wildcards: a title search for "100%" must not match everything.
-            pattern = search.lower().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-            query = query.where(func.lower(Video.title).like(f"%{pattern}%", escape="\\"))
+            shown = func.coalesce(UserReport.custom_title, Video.title)
+            query = query.where(func.lower(shown).like(_like(search), escape="\\"))
+        if project_id is not None:
+            query = query.where(UserReport.project_id == project_id)
         with self.factory() as db:
-            return [
-                HistoryEntry(
-                    report_id=report.id,
-                    youtube_id=video.youtube_id,
-                    title=video.title,
-                    channel=video.channel,
-                    thumbnail_url=video.thumbnail_url,
-                    duration_seconds=video.duration_seconds,
-                    language=report.language,
-                    requested_at=entry.requested_at,
-                    is_favorite=entry.is_favorite,
+            return [self._entry(*row) for row in db.execute(query)]
+
+    def get(self, user_id: int, report_id: int) -> HistoryEntry | None:
+        """One entry of the user's history."""
+        with self.factory() as db:
+            row = db.execute(self._query(user_id).where(ReportRow.id == report_id)).first()
+            return self._entry(*row) if row else None
+
+    def update(
+        self, user_id: int, report_id: int, *, title=UNCHANGED, project_id=UNCHANGED
+    ) -> HistoryEntry | None:
+        """Renames the entry (`title` None or empty: back to the video title) and/or moves
+        it to a project of the user (`project_id` None: out of any project). None if the
+        entry, or the project, is not the user's."""
+        with transaction(self.factory) as db:
+            entry = db.scalar(
+                select(UserReport).where(
+                    UserReport.user_id == user_id, UserReport.report_id == report_id
                 )
-                for entry, report, video in db.execute(query)
-            ]
+            )
+            if entry is None:
+                return None
+            if title is not UNCHANGED:
+                entry.custom_title = (title or "").strip() or None
+            if project_id is not UNCHANGED:
+                if project_id is not None and not _owns_project(db, user_id, project_id):
+                    return None
+                entry.project_id = project_id
+        return self.get(user_id, report_id)
 
     def get_report(self, user_id: int, report_id: int) -> dict | None:
         """The saved report, only if it is in this user's history."""
@@ -244,7 +312,8 @@ class HistoryRepository:
             )
 
     def remove(self, user_id: int, report_id: int) -> bool:
-        """Removes the history entry, not the cached report (RF-13)."""
+        """Removes the history entry (with its name and project), not the cached report
+        (RF-13)."""
         with transaction(self.factory) as db:
             result = db.execute(
                 delete(UserReport).where(
@@ -252,6 +321,91 @@ class HistoryRepository:
                 )
             )
             return result.rowcount > 0
+
+
+def _owns_project(db: DbSession, user_id: int, project_id: int) -> bool:
+    return (
+        db.scalar(select(Project.id).where(Project.id == project_id, Project.user_id == user_id))
+        is not None
+    )
+
+
+class ProjectRepository:
+    """The user's projects: folders of reports (TODO item 7)."""
+
+    def __init__(self, factory: sessionmaker[DbSession]):
+        self.factory = factory
+
+    def list(self, user_id: int) -> list[ProjectEntry]:
+        """By name, each with the number of its reports."""
+        count = (
+            select(func.count(UserReport.id))
+            .where(UserReport.project_id == Project.id)
+            .correlate(Project)
+            .scalar_subquery()
+        )
+        query = (
+            select(Project, count)
+            .where(Project.user_id == user_id)
+            .order_by(func.lower(Project.name), Project.id)
+        )
+        with self.factory() as db:
+            return [ProjectEntry(p.id, p.name, p.created_at, n or 0) for p, n in db.execute(query)]
+
+    def get(self, user_id: int, project_id: int) -> ProjectEntry | None:
+        return next((p for p in self.list(user_id) if p.id == project_id), None)
+
+    def create(self, user_id: int, name: str) -> ProjectEntry:
+        """Raises ProjectNameTaken."""
+        try:
+            with transaction(self.factory) as db:
+                self._check_free(db, user_id, name)
+                project = Project(user_id=user_id, name=name)
+                db.add(project)
+                db.flush()
+                project_id = project.id
+        except IntegrityError as e:  # created at the same time
+            raise ProjectNameTaken from e
+        return self.get(user_id, project_id)
+
+    def rename(self, user_id: int, project_id: int, name: str) -> ProjectEntry | None:
+        """None if not the user's. Raises ProjectNameTaken."""
+        try:
+            with transaction(self.factory) as db:
+                project = db.get(Project, project_id)
+                if project is None or project.user_id != user_id:
+                    return None
+                if project.name != name:
+                    self._check_free(db, user_id, name, but=project_id)
+                    project.name = name
+        except IntegrityError as e:
+            raise ProjectNameTaken from e
+        return self.get(user_id, project_id)
+
+    def delete(self, user_id: int, project_id: int) -> bool:
+        """The reports of the project stay in the history, outside any project."""
+        with transaction(self.factory) as db:
+            # Done here too: SQLite does not enforce ON DELETE SET NULL by default.
+            db.execute(
+                update(UserReport)
+                .where(UserReport.user_id == user_id, UserReport.project_id == project_id)
+                .values(project_id=None)
+            )
+            result = db.execute(
+                delete(Project).where(Project.id == project_id, Project.user_id == user_id)
+            )
+            return result.rowcount > 0
+
+    @staticmethod
+    def _check_free(db: DbSession, user_id: int, name: str, but: int | None = None) -> None:
+        """Names are unique per user, ignoring case ("Work" and "work" are the same)."""
+        query = select(Project.id).where(
+            Project.user_id == user_id, func.lower(Project.name) == name.lower()
+        )
+        if but is not None:
+            query = query.where(Project.id != but)
+        if db.scalar(query) is not None:
+            raise ProjectNameTaken
 
 
 # --- Users and sessions -------------------------------------------------------

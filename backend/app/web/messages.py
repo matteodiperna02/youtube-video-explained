@@ -40,6 +40,12 @@ IT: dict[str, str] = {
     "No analysis with this id among yours.": "Nessuna analisi con questo id tra le tue.",
     "This report is not in your history.": "Questo report non è nella tua cronologia.",
     "This picture does not exist.": "Questa immagine non esiste.",
+    # Names and projects (TODO item 7)
+    "The name can have at most 200 characters.": "Il nome può avere al massimo 200 caratteri.",
+    "No project with this id among yours.": "Nessun progetto con questo id tra i tuoi.",
+    "The name of a project must have 1 to 60 characters.": "Il nome di un progetto deve "
+    "avere da 1 a 60 caratteri.",
+    "You already have a project with this name.": "Hai già un progetto con questo nome.",
     "Not found.": "Non trovato.",
     # Accounts
     "Wrong email or password.": "Email o password errate.",

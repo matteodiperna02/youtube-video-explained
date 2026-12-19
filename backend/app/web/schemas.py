@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field
 
 from app.core.progress import Stage
 from app.db.models import AnalysisJob
-from app.db.repositories import HistoryEntry
+from app.db.repositories import HistoryEntry, ProjectEntry
 from app.services.accounts import LoggedUser
 
 
@@ -159,13 +159,15 @@ class AnalysisOut(BaseModel):
 class HistoryItemOut(BaseModel):
     report_id: int
     youtube_id: str
-    title: str | None
+    title: str | None = Field(description="The name you gave the video, else its title.")
+    original_title: str | None = Field(None, description="The title of the video on YouTube.")
     channel: str | None
     thumbnail_url: str | None
     duration_seconds: int | None
     language: str
     requested_at: datetime
     is_favorite: bool
+    project_id: int | None = Field(None, description="Project it belongs to, if any.")
 
     @classmethod
     def from_entry(cls, e: HistoryEntry):
@@ -179,11 +181,49 @@ class HistoryItemOut(BaseModel):
             language=e.language,
             requested_at=as_utc(e.requested_at),
             is_favorite=e.is_favorite,
+            original_title=e.original_title,
+            project_id=e.project_id,
         )
 
 
 class HistoryOut(BaseModel):
     items: list[HistoryItemOut]
+
+
+TITLE_MAX = 200
+PROJECT_NAME_MAX = 60
+
+
+class HistoryPatchIn(BaseModel):
+    """Only the fields sent change."""
+
+    title: str | None = Field(
+        None,
+        description=f"New name, at most {TITLE_MAX} characters; null or empty: the "
+        "title of the video again. Only for you: the shared report keeps its title.",
+    )
+    project_id: int | None = Field(None, description="Project to move it to; null: no project.")
+
+
+class ProjectIn(BaseModel):
+    name: str = Field(description=f"1-{PROJECT_NAME_MAX} characters, unique among yours.")
+
+
+class ProjectOut(BaseModel):
+    id: int
+    name: str
+    created_at: datetime
+    report_count: int = Field(description="Reports in the project.")
+
+    @classmethod
+    def from_entry(cls, p: ProjectEntry):
+        return cls(
+            id=p.id, name=p.name, created_at=as_utc(p.created_at), report_count=p.report_count
+        )
+
+
+class ProjectsOut(BaseModel):
+    items: list[ProjectOut]
 
 
 class LimitsOut(BaseModel):

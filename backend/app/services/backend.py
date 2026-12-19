@@ -15,6 +15,7 @@ from app.db.database import make_engine, make_session_factory
 from app.db.repositories import (
     HistoryRepository,
     JobRepository,
+    ProjectRepository,
     SqlHistoryStore,
     SqlLlmLog,
     SqlReportStore,
@@ -37,6 +38,7 @@ class Backend:
     transcript_store: TranscriptStore
     history_store: HistoryStore | None = None  # used by the flow
     history: HistoryRepository | None = None  # used by the `history` and `show` commands
+    projects: ProjectRepository | None = None  # folders of reports (TODO item 7)
     users: UserRepository | None = None
     jobs: JobRepository | None = None  # web analyses in the background (Phase 6)
     factory: sessionmaker[Session] | None = None  # None with the file stores
@@ -74,6 +76,7 @@ def sql_backend(
         transcript_store=SqlTranscriptStore(factory),
         history_store=SqlHistoryStore(factory),
         history=HistoryRepository(factory),
+        projects=ProjectRepository(factory),
         users=UserRepository(factory),
         jobs=JobRepository(factory),
         factory=factory,

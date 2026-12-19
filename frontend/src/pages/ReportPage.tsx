@@ -8,6 +8,7 @@ import {
   ExternalLink,
   FileCode,
   FileText,
+  Folder,
   Globe,
   List,
   Loader2,
@@ -17,11 +18,18 @@ import {
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useNavigate, useParams } from 'react-router'
+import { Link, useNavigate, useParams } from 'react-router'
 import { toast } from 'sonner'
 
 import { ApiError, type Report, reportFileUrl } from '@/api/client'
-import { fetchReportMarkdown, useAnalyze, useForgetReport, useReport } from '@/api/queries'
+import {
+  fetchReportMarkdown,
+  useAnalyze,
+  useEntry,
+  useForgetReport,
+  useProjects,
+  useReport,
+} from '@/api/queries'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -294,7 +302,12 @@ export default function ReportPage() {
   const query = useReport(valid ? reportId : 0)
   const [start, setStart] = useState<number | null>(null)
   const report = query.data
-  useDocumentTitle(report?.video.title)
+  // The name the user gave the video, and its project (TODO item 7).
+  const entry = useEntry(valid ? reportId : 0).data
+  const projects = useProjects()
+  const project = projects.data?.find((p) => p.id === entry?.project_id)
+  const shownTitle = entry?.title || report?.video.title
+  useDocumentTitle(shownTitle)
 
   const sections = report?.summary.sections ?? []
   const ids = report
@@ -342,9 +355,24 @@ export default function ReportPage() {
   return (
     <article className="mx-auto max-w-6xl px-4 py-10 sm:px-6" lang={language}>
       <header>
+        {project && (
+          <Link
+            to={`/projects/${project.id}`}
+            lang={i18n.language}
+            className="mb-3 inline-flex items-center gap-1.5 rounded-md text-sm font-medium text-brand hover:underline"
+          >
+            <Folder className="size-4" aria-hidden />
+            {project.name}
+          </Link>
+        )}
         <h1 className="text-3xl leading-tight font-semibold tracking-tight sm:text-4xl">
-          {video.title}
+          {shownTitle}
         </h1>
+        {shownTitle !== video.title && (
+          <p className="mt-2 text-sm text-muted-foreground" lang={i18n.language}>
+            {t('On YouTube: {{title}}', { title: video.title })}
+          </p>
+        )}
         <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-muted-foreground">
           {video.channel && <span className="font-medium text-foreground">{video.channel}</span>}
           {video.duration_seconds ? (

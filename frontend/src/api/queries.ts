@@ -19,6 +19,7 @@ import {
   type Analysis,
   ApiError,
   type HistoryItem,
+  type Project,
   type Quota,
   type Report,
   type User,
@@ -30,8 +31,12 @@ export const keys = {
   me: ['me'] as const,
   quota: ['quota'] as const,
   limits: ['limits'] as const,
-  history: (search: string, limit: number) => ['history', { search, limit }] as const,
+  history: (search: string, limit: number, projectId?: number) =>
+    ['history', { search, limit, projectId }] as const,
   historyAll: ['history'] as const,
+  entry: (reportId: number) => ['entry', reportId] as const,
+  entryAll: ['entry'] as const,
+  projects: ['projects'] as const,
   report: (id: number) => ['report', id] as const,
   job: (id: string) => ['job', id] as const,
 }
@@ -89,14 +94,19 @@ export function useQuota() {
   })
 }
 
-export function useHistory(search = '', limit = 50) {
+export function useHistory(search = '', limit = 50, projectId?: number) {
   return useQuery({
-    queryKey: keys.history(search, limit),
+    queryKey: keys.history(search, limit, projectId),
     queryFn: async (): Promise<HistoryItem[]> => {
-      const query = { limit, ...(search ? { search } : {}) }
+      const query = {
+        limit,
+        ...(search ? { search } : {}),
+        ...(projectId ? { project_id: projectId } : {}),
+      }
       return unwrap(await api.GET('/api/history', { params: { query } })).items
     },
     placeholderData: keepPreviousData, // keep the list on screen while the search changes
+    enabled: projectId === undefined || projectId > 0,
   })
 }
 
@@ -111,6 +121,27 @@ export function useReport(id: number) {
       ) as Report,
     staleTime: Infinity, // a report never changes
     enabled: id > 0,
+  })
+}
+
+/** The user's entry of a report: the name they gave it and its project (TODO item 7). */
+export function useEntry(reportId: number) {
+  return useQuery({
+    queryKey: keys.entry(reportId),
+    queryFn: async (): Promise<HistoryItem> =>
+      unwrap(
+        await api.GET('/api/history/{report_id}/entry', {
+          params: { path: { report_id: reportId } },
+        }),
+      ),
+    enabled: reportId > 0,
+  })
+}
+
+export function useProjects() {
+  return useQuery({
+    queryKey: keys.projects,
+    queryFn: async (): Promise<Project[]> => unwrap(await api.GET('/api/projects')).items,
   })
 }
 
@@ -203,8 +234,78 @@ export function useForgetReport() {
     },
     onSuccess: (id) => {
       client.removeQueries({ queryKey: keys.report(id) })
+      client.removeQueries({ queryKey: keys.entry(id) })
       void client.invalidateQueries({ queryKey: keys.historyAll })
+      void client.invalidateQueries({ queryKey: keys.projects }) // the counts
     },
+  })
+}
+
+/** After a rename, a move or a project change: lists, entries and project counts. */
+function refreshLibrary(client: QueryClient) {
+  void client.invalidateQueries({ queryKey: keys.historyAll })
+  void client.invalidateQueries({ queryKey: keys.entryAll })
+  void client.invalidateQueries({ queryKey: keys.projects })
+}
+
+/** Rename a video (`title`; null or empty: its YouTube title) or move it to a project
+ * (`project_id`; null: no project). Only the fields given change. */
+export function useUpdateEntry() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: async ({
+      reportId,
+      ...body
+    }: {
+      reportId: number
+      title?: string | null
+      project_id?: number | null
+    }) =>
+      unwrap(
+        await api.PATCH('/api/history/{report_id}', {
+          params: { path: { report_id: reportId } },
+          body,
+        }),
+      ),
+    onSuccess: (entry) => {
+      client.setQueryData(keys.entry(entry.report_id), entry)
+      refreshLibrary(client)
+    },
+  })
+}
+
+export function useCreateProject() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: async (name: string) => unwrap(await api.POST('/api/projects', { body: { name } })),
+    onSuccess: () => void client.invalidateQueries({ queryKey: keys.projects }),
+  })
+}
+
+export function useRenameProject() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ id, name }: { id: number; name: string }) =>
+      unwrap(
+        await api.PATCH('/api/projects/{project_id}', {
+          params: { path: { project_id: id } },
+          body: { name },
+        }),
+      ),
+    onSuccess: () => void client.invalidateQueries({ queryKey: keys.projects }),
+  })
+}
+
+export function useDeleteProject() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: async (id: number) => {
+      unwrap(
+        await api.DELETE('/api/projects/{project_id}', { params: { path: { project_id: id } } }),
+      )
+      return id
+    },
+    onSuccess: () => refreshLibrary(client),
   })
 }
 
