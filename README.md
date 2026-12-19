@@ -38,7 +38,7 @@ Built step by step with [PocketFlow](https://github.com/The-Pocket/PocketFlow) (
 **Web app**
 - Sign up and log in with email and password; profile picture; password change.
 - Home page with a preview of the recognized video while you type, the summary language and how many new analyses you have left today.
-- Live progress of the analysis (steps and elapsed time), with "Try again" on errors.
+- Live progress of the analysis, as it really goes: video details, transcript, summary (for long videos, "part 3 of 8"), saving, each with its time; on errors, the step where it stopped and "Try again".
 - Report page with an embedded player that loads YouTube only when you click: every timestamp jumps to that moment. Table of contents that follows your reading, copy, download, the same video in the other language.
 - History with search by title; remove a report from your history.
 - Light, dark or system theme; English or Italian interface; collapsible sidebar with your recent videos; works on phones.
@@ -141,7 +141,7 @@ Never commit `.env`: it is ignored by git.
 
 1. Open http://127.0.0.1:5173/ (or the `--prod` address) and **sign up** with an email and a password of 8 to 128 characters.
 2. On the **home page**, paste a YouTube link. The video preview appears as soon as the link is recognized. Choose the summary language and press **Analyze**.
-3. A cached video opens at once. A new one opens the **analysis page**: steps and elapsed time, usually 10 to 60 seconds. On an error you see why, and **Try again**.
+3. A cached video opens at once. A new one opens the **analysis page**: the title of the video, the stages it really goes through with their times (for long videos, how many parts are summarized out of how many), usually 10 to 60 seconds. On an error you see where it stopped and why, and **Try again**.
 4. On the **report page**, click a timestamp to play the video from that moment. Use the table of contents, copy the report, download it (PDF, Markdown, JSON), or open it in the other language.
 5. **History** lists every video you analyzed, newest first, with search by title. Removing a report from your history does not delete it for others.
 6. **Settings**: profile picture (PNG, JPEG, WebP or GIF, at most 5 MB), password, theme and language. The theme, the language and the sidebar state are saved in the browser.
@@ -185,7 +185,7 @@ FastAPI, JSON only, under `/api`. Interactive documentation at `/docs`, schema a
 | `GET /api/account/avatar/{name}` | ✓ | Your profile picture |
 | `GET /api/analyses/quota` | ✓ | New analyses left today |
 | `POST /api/analyses` | ✓ | Analyze `{url, language}`: `200` with the report if cached, otherwise `202` with a `job_id` |
-| `GET /api/analyses/{job_id}` | ✓ | Job status: `queued`, `running`, `done` (with the report) or `error` (with the code) |
+| `GET /api/analyses/{job_id}` | ✓ | Job status: `queued`, `running`, `done` (with the report) or `error` (with the code); `progress`: current stage, stages reached with their start, chunks done out of total, video details |
 | `GET /api/history` | ✓ | Your analyzed videos, newest first (`search` filters by title, `limit` up to 200) |
 | `GET /api/history/{report_id}` | ✓ | A report: `format=json` (default), `md`, `html` or `pdf`; `download=true` to save it as a file |
 | `DELETE /api/history/{report_id}` | ✓ | Remove a report from your history |

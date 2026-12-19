@@ -149,7 +149,7 @@ flowchart LR
 - **One origin.** In development the browser talks only to Vite, which forwards `/api`, `/docs` and `/openapi.json` to FastAPI. In production FastAPI serves the built app (`FRONTEND_DIST`): files under `/assets` are cached for a year (their names contain a hash), any other path that is not an API path gets `index.html` with `no-cache`, so deep links such as `/reports/12` work. A wrong API path still gets a JSON 404. No CORS is needed in either case, and the cookies are the same.
 - **Authentication.** Unchanged from Phase 6: an HttpOnly session cookie, and a double-submit CSRF token: the `csrftoken` cookie, readable by JavaScript, sent back in the `X-CSRF-Token` header by the client middleware on every write (`frontend/src/api/client.ts`).
 - **Contract.** `frontend/openapi.json` is exported from the app (`npm run gen:api`) and `openapi-typescript` turns it into `schema.d.ts`; `openapi-fetch` checks paths, parameters and bodies at compile time. A backend test fails when the file is out of date, so an API change cannot silently break the frontend.
-- **Server state.** TanStack Query caches the API data (`me`, history, reports, jobs, quota). The job page polls `GET /api/analyses/{id}` every 2 seconds while the job is queued or running. A 401 anywhere clears `me`, and private pages then redirect to `/login?next=…`.
+- **Server state.** TanStack Query caches the API data (`me`, history, reports, jobs, quota). The job page polls `GET /api/analyses/{id}` every 2 seconds while the job is queued or running. Its `progress` comes from the flow itself: the nodes report the stage they start, the video details and every accepted chunk to a `Progress` object (`app/core/progress.py`, best effort, thread safe) that `JobService` keeps in memory for the last 200 jobs. A 401 anywhere clears `me`, and private pages then redirect to `/login?next=…`.
 - **Who owns the texts.** The backend owns the error messages: it answers in the language of `Accept-Language` (Italian or English), with a stable `code` and the `field` the error belongs to, so forms show it under the right input. The frontend owns every interface text (`i18n/it.json`, English as the key; a test checks that every `t()` key has a translation). Report labels follow the summary language, not the interface language.
 - **Preferences.** Theme, interface language and sidebar state live in `localStorage` (`yve.theme`, `yve.lang`, `yve.sidebar`); an inline script in `index.html` applies the theme before the first paint, so there is no flash.
 - **No JavaScript.** The Phase 7 pages worked without JavaScript; the single-page app does not (a `<noscript>` message says so). This was accepted with the choice of the SPA. The API and the CLI are unaffected.
@@ -217,7 +217,7 @@ sequenceDiagram
     else new
         A->>D: count the user's jobs in 24 h (RNF-7), create job (queued)
         A-->>U: 202, job_id
-        U->>P: job page (/jobs/{job_id}): steps and elapsed time
+        U->>P: job page (/jobs/{job_id}): real stages and their times
         A->>J: start the job (after the response)
         J->>J: wait for a free slot and for other jobs on the same video
         J->>D: running

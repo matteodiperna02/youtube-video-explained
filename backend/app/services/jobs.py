@@ -14,11 +14,16 @@ Two users asking for the same new video at the same time get one job each, but t
 jobs for a (video, language) pair run one at a time: the second finds the report of
 the first in the cache, so the video is processed once. The locks are in-process:
 the web server runs as one process (Phase 9 may move jobs to a real queue).
+
+The progress of a running job (TODO item 4: the stage of the flow, the chunks done)
+is kept in memory too, for the job page: after a restart the job fails anyway
+(`recover`), so nothing is lost by not saving it.
 """
 
 import logging
 import threading
 import time
+from collections import OrderedDict
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import timedelta
@@ -26,6 +31,7 @@ from datetime import timedelta
 from app import APP_VERSION
 from app.config import Settings
 from app.core.errors import AnalysisError
+from app.core.progress import Progress
 from app.core.prompts import PROMPT_VERSION
 from app.db.models import AnalysisJob, utcnow
 from app.services import llm_log
@@ -34,6 +40,8 @@ from app.services.backend import Backend
 from app.utils.youtube import parse_video_url
 
 logger = logging.getLogger(__name__)
+
+KEPT_PROGRESS = 200  # progress of the last jobs kept in memory (a failed job shows its stage)
 
 
 @dataclass
@@ -57,6 +65,8 @@ class JobService:
         self._slots = threading.BoundedSemaphore(max(1, settings.max_concurrent_jobs))
         self._key_locks: dict[tuple[str, str], threading.Lock] = {}
         self._key_locks_guard = threading.Lock()
+        self._progress: OrderedDict[str, Progress] = OrderedDict()
+        self._progress_guard = threading.Lock()
 
     # --- Request side -----------------------------------------------------------
 
@@ -120,6 +130,21 @@ class JobService:
             report = self.backend.history.get_report(user_id, job.report_id)
         return job, report
 
+    def progress(self, job_id: str) -> dict | None:
+        """Stages reached by the job so far; None if it has not started (or the server
+        restarted since)."""
+        with self._progress_guard:
+            tracker = self._progress.get(job_id)
+        return tracker.snapshot() if tracker else None
+
+    def _new_progress(self, job_id: str) -> Progress:
+        tracker = Progress()
+        with self._progress_guard:
+            self._progress[job_id] = tracker
+            while len(self._progress) > KEPT_PROGRESS:
+                self._progress.popitem(last=False)
+        return tracker
+
     # --- Worker side ------------------------------------------------------------
 
     def run(self, job_id: str) -> None:
@@ -129,6 +154,7 @@ class JobService:
             return
         with self._slots, self._key_lock(job.youtube_id, job.language):
             self.jobs.set_running(job_id)
+            tracker = self._new_progress(job_id)
             try:
                 result = self.analyze(
                     job.youtube_id,
@@ -139,6 +165,7 @@ class JobService:
                     backend=self.backend,
                     source="web",
                     job_id=job_id,
+                    progress=tracker,
                 )
             except AnalysisError as e:
                 logger.info("Job %s failed: %s (%s)", job_id, e.code, e.detail)

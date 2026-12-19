@@ -15,6 +15,7 @@ from datetime import UTC, datetime
 from pocketflow import AsyncParallelBatchNode, BatchNode, Node
 
 from app.core.errors import AnalysisError
+from app.core.progress import report as progress
 from app.core.prompts import (
     COMBINE,
     LANGUAGE_NAMES,
@@ -104,6 +105,12 @@ def _check_duration(seconds: int | None, max_seconds: int) -> None:
         )
 
 
+def _report_video(shared, video: VideoInfo) -> None:
+    progress(
+        shared.get("progress"), "set_video", video.title, video.channel, video.duration_seconds
+    )
+
+
 class ValidateURL(Node):
     def prep(self, shared):
         return shared["request"]["url"]
@@ -146,6 +153,7 @@ class FetchMetadata(Node):
         self.max_video_seconds = max_video_seconds
 
     def prep(self, shared):
+        progress(shared.get("progress"), "start", "metadata")
         return shared["video_id"]
 
     def exec(self, video_id):
@@ -160,6 +168,7 @@ class FetchMetadata(Node):
         shared["video"] = video
         shared["metadata_source"] = "oembed"  # YouTube Data API: open point
         note_video(video.title)  # names the analysis log file
+        _report_video(shared, video)
         logger.info("Title: %s", video.title)
 
 
@@ -170,6 +179,7 @@ class FetchTranscript(Node):
         self.max_video_seconds = max_video_seconds
 
     def prep(self, shared):
+        progress(shared.get("progress"), "start", "transcript")
         video_id = shared["video_id"]
         return video_id, self.transcript_store.get(video_id)
 
@@ -198,6 +208,7 @@ class FetchTranscript(Node):
         video: VideoInfo = shared["video"]
         if video.duration_seconds is None:  # oEmbed has no duration
             video.duration_seconds = transcript.end_seconds
+            _report_video(shared, video)
         _check_duration(video.duration_seconds, self.max_video_seconds)
         shared["transcript"] = transcript
 
@@ -255,6 +266,7 @@ def validate_summary(summary: Summary, markers: list[int], low_speech: bool) -> 
 
 class SummarizeWhole(Node):
     def prep(self, shared):
+        progress(shared.get("progress"), "start", "summarize")
         transcript: Transcript = shared["transcript"]
         return {
             "chunk": shared["chunks"][0],
@@ -332,9 +344,11 @@ def _chunk_items(shared) -> list[dict]:
     chunks: list[Chunk] = shared["chunks"]
     video: VideoInfo = shared["video"]
     system = SYSTEM.format(language=LANGUAGE_NAMES[shared["request"]["language"]])
+    progress(shared.get("progress"), "start", "map", chunks_total=len(chunks))
     return [
         {
             "chunk": chunk,
+            "progress": shared.get("progress"),
             "system": system,
             "prompt": SUMMARIZE_CHUNK.format(
                 title=video.title,
@@ -378,7 +392,9 @@ class SummarizeChunks(BatchNode):
         notes, usage = call_llm_structured(
             item["prompt"], ChunkNotes, system=item["system"], step="map", chunk_index=chunk.index
         )
-        return _accepted(usage, lambda: validate_notes(notes, chunk)), usage
+        accepted = _accepted(usage, lambda: validate_notes(notes, chunk))
+        progress(item["progress"], "chunk_done")
+        return accepted, usage
 
     def exec_fallback(self, prep_res, exc):
         raise AnalysisError("summary_failed", detail=repr(exc)) from exc
@@ -409,7 +425,9 @@ class SummarizeChunksParallel(AsyncParallelBatchNode):
                 step="map",
                 chunk_index=chunk.index,
             )
-        return _accepted(usage, lambda: validate_notes(notes, chunk)), usage
+        accepted = _accepted(usage, lambda: validate_notes(notes, chunk))
+        progress(item["progress"], "chunk_done")
+        return accepted, usage
 
     async def exec_fallback_async(self, prep_res, exc):
         raise AnalysisError("summary_failed", detail=repr(exc)) from exc
@@ -452,6 +470,7 @@ class CombineSummary(Node):
     """Reduce: one LLM call that merges the notes of all chunks into the Summary."""
 
     def prep(self, shared):
+        progress(shared.get("progress"), "start", "combine")
         return {
             "chunks": shared["chunks"],
             "notes": shared["chunk_notes"],
@@ -555,6 +574,7 @@ class SaveReport(Node):
         self.history_store = history_store
 
     def prep(self, shared):
+        progress(shared.get("progress"), "start", "save")
         return (
             shared["report"],
             shared.get("from_cache", False),

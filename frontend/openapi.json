@@ -639,7 +639,7 @@
           "analyses"
         ],
         "summary": "Status of an analysis",
-        "description": "`queued` → `running` → `done` (with `report`) or `error` (with `error.code` and a\nmessage in the language of `Accept-Language`, else of the analysis).",
+        "description": "`queued` → `running` → `done` (with `report`) or `error` (with `error.code` and a\nmessage in the language of `Accept-Language`, else of the analysis).\n\n`progress` tells the real stage of a started job and, for long videos, how many\nchunks are summarized out of how many.",
         "operationId": "get_analysis_api_analyses__job_id__get",
         "security": [
           {
@@ -1159,6 +1159,17 @@
             ],
             "title": "Report",
             "description": "Canonical JSON report (video, summary, meta), once done."
+          },
+          "progress": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProgressOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Stages of a started job; null while queued or after a restart."
           }
         },
         "type": "object",
@@ -1454,6 +1465,138 @@
           "new_password"
         ],
         "title": "PasswordChange"
+      },
+      "ProgressOut": {
+        "properties": {
+          "stage": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "metadata",
+                  "transcript",
+                  "summarize",
+                  "map",
+                  "combine",
+                  "save"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage",
+            "description": "Current stage: `metadata` (video details), `transcript`, then `summarize` (one LLM call) or `map` (one call per chunk) and `combine`, then `save`."
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/ProgressStepOut"
+            },
+            "type": "array",
+            "title": "Steps",
+            "description": "Stages reached, in order, with their start."
+          },
+          "chunks_total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chunks Total",
+            "description": "Chunks of a long video (Map step), else null."
+          },
+          "chunks_done": {
+            "type": "integer",
+            "title": "Chunks Done",
+            "description": "Chunks already summarized and accepted."
+          },
+          "video": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProgressVideoOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Video details, once read."
+          }
+        },
+        "type": "object",
+        "required": [
+          "stage",
+          "steps",
+          "chunks_total",
+          "chunks_done",
+          "video"
+        ],
+        "title": "ProgressOut",
+        "description": "What a running job has really done so far (no estimates)."
+      },
+      "ProgressStepOut": {
+        "properties": {
+          "stage": {
+            "type": "string",
+            "enum": [
+              "metadata",
+              "transcript",
+              "summarize",
+              "map",
+              "combine",
+              "save"
+            ],
+            "title": "Stage"
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Started At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "stage",
+          "started_at"
+        ],
+        "title": "ProgressStepOut"
+      },
+      "ProgressVideoOut": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "channel": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Channel"
+          },
+          "duration_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Seconds"
+          }
+        },
+        "type": "object",
+        "required": [
+          "title"
+        ],
+        "title": "ProgressVideoOut"
       },
       "QuotaOut": {
         "properties": {

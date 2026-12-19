@@ -93,7 +93,10 @@ def get_analysis(
     ctx: Ctx,
 ) -> AnalysisOut:
     """`queued` → `running` → `done` (with `report`) or `error` (with `error.code` and a
-    message in the language of `Accept-Language`, else of the analysis)."""
+    message in the language of `Accept-Language`, else of the analysis).
+
+    `progress` tells the real stage of a started job and, for long videos, how many
+    chunks are summarized out of how many."""
     found = ctx.jobs.get(job_id, user.id)
     if found is None:
         raise ApiError(404, "job_not_found", "No analysis with this id among yours.")
@@ -103,4 +106,5 @@ def get_analysis(
         language = request_language(request) or job.language
         message = ctx.jobs.error_message(job.error_code, language)
         error = ErrorDetail(code=job.error_code, message=message)
-    return AnalysisOut.from_job(job, report=report, error=error)
+    progress = ctx.jobs.progress(job.id)
+    return AnalysisOut.from_job(job, report=report, error=error, progress=progress)

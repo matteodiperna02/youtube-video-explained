@@ -11,6 +11,7 @@ from app import APP_VERSION
 from app.config import Settings
 from app.core.errors import AnalysisError
 from app.core.flow import create_flow
+from app.core.progress import Progress
 from app.core.prompts import PROMPT_VERSION
 from app.db.stores import HistoryStore, ReportStore, TranscriptStore
 from app.services import llm_log
@@ -41,13 +42,15 @@ async def analyze_async(
     log: llm_log.LlmLog | None = None,
     source: str = "cli",
     job_id: str | None = None,
+    progress: Progress | None = None,
     retry_wait: float = 5,
 ) -> AnalysisResult:
     """Run the flow. Raises AnalysisError with a user-facing message on failure.
 
     Stores given one by one (tests) win over `backend`; without either, the
     backend is chosen from the settings (MySQL if DATABASE_URL is set). The
-    analysis log is `log`, or the backend's one.
+    analysis log is `log`, or the backend's one. `progress`, if given, follows the
+    stages of the flow (the web job page shows them).
     """
     settings = settings or Settings.from_env()
     if report_store is None or transcript_store is None:
@@ -68,7 +71,10 @@ async def analyze_async(
         map_concurrency=settings.map_concurrency,
         retry_wait=retry_wait,
     )
-    shared = {"request": {"url": url, "language": language, "format": fmt, "user_id": user_id}}
+    shared = {
+        "request": {"url": url, "language": language, "format": fmt, "user_id": user_id},
+        "progress": progress,
+    }
     run = llm_log.start_run(
         log,
         llm_log.RunStart(

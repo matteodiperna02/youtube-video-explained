@@ -976,3 +976,31 @@ Plan: `docs/plan_files/PLAN-2-frontend-backend-split.md`. Author's choices (2026
 **Left to the author**
 
 - From the report page, Download → PDF: open the file and check the look, the timestamp links and the bookmarks in your PDF viewer.
+
+## TODO item 4 - Better loading screen during the analysis (implemented, check with a real analysis pending)
+
+**Backend: the real stages of the flow**
+
+- New `app/core/progress.py`: a `Progress` object for one analysis. The nodes report the stage they start (`metadata`, `transcript`, then `summarize`, or `map` and `combine` for a long video, then `save`), the video details once known (title, channel, length; the length from the transcript when oEmbed has none) and, in the Map step, every chunk accepted by the validation (a rejected and retried chunk counts once). A retried node does not add the stage twice. Every update is best effort (a progress error is logged, never stops the analysis) and thread safe (the worker writes, the API threads read).
+- `analyze_async(..., progress=None)` puts it in `shared`; the CLI passes none. `JobService.run` creates one per job and keeps the last 200 in memory: after a restart the job fails anyway (`recover`), so nothing needs a table or a migration. A failed job keeps the stage where it stopped.
+- `GET /api/analyses/{job_id}` has a new `progress` field: `stage`, `steps` (stage and start time, UTC), `chunks_total`, `chunks_done`, `video`. Null while queued. OpenAPI schema and frontend types regenerated.
+
+**Frontend: job page redesigned**
+
+- Header: the thumbnail with a soft pulsing frame while it runs, an "Analyzing your video" label with a live dot, the **real title**, channel, length and summary language as soon as YouTube answered (before that, the link of the video).
+- A card with the current stage in a sentence (read by screen readers; the timers are not) and the total time, then a **vertical timeline**: queue, video details, transcript, summary (or "summary of the parts" and "joining the parts" for a long video), saving. Done steps have a check and their real duration (from the start times of the server), the current one a spinner, its explanation and its running time, the pending ones a dot.
+- Long videos: under "summary of the parts", one segment per part, filled as the parts are accepted, with "3 of 8 parts" (`role=progressbar` with the real values). It is the only count on the page, and it is real; no percentages. The tab title shows "3/8 · Analyzing a video".
+- Errors: the step where it stopped is red with how long it ran, the next steps stay pending, then the message, "Try again" and "Analyze another video".
+- Footer of the card: the usual time and "you can leave this page", with the link to the history.
+- Loading skeleton with the same layout. Animations only with `motion-safe` (reduced motion respected). Italian texts added, the ones no longer used removed.
+
+**Checks**
+
+- Backend: 277 green tests on SQLite and MySQL. New `test_progress.py` (11 tests): stages of the single path, of the Map-Reduce path (sequential and parallel) with the chunk count, a rejected chunk counted once, the stage left by a failure, a cached report, a broken progress object that does not stop the analysis, `progress` in the API for a done and a failed job.
+- Frontend: 72 green tests. The job page tests now check the real title, the timeline with the state of each step and a real duration, no progress bar for one call, the parts of a long video (values of the bar, sentence, tab title), the queue, the failed step.
+- Screenshots in headless Chromium with the API mocked (no paid call): queued, one summary call, long video with 3 of 8 parts, failed at the transcript; light, dark, phone.
+
+## TODO item 8 - Favicon from the header logo (implemented, check in the browsers pending)
+
+- The favicon was already the SVG of the header logo, but SVG favicons are not used everywhere (Safari for one), and phones had no icon. From that same SVG, rendered in headless Chromium: `favicon.ico` (16, 32, 48 px), `apple-touch-icon.png` (180 px) and `icon-192.png` / `icon-512.png` (full-bleed squares with the mark at 80%: iOS and Android round the corners themselves), and `site.webmanifest` (name, icons, teal theme color).
+- `index.html` links the ICO, the SVG, the Apple icon and the manifest, plus `theme-color`. Files are in `frontend/public/`, so Vite serves them in development and FastAPI from `dist/` in production.

@@ -224,6 +224,9 @@ export interface paths {
          * Status of an analysis
          * @description `queued` → `running` → `done` (with `report`) or `error` (with `error.code` and a
          *     message in the language of `Accept-Language`, else of the analysis).
+         *
+         *     `progress` tells the real stage of a started job and, for long videos, how many
+         *     chunks are summarized out of how many.
          */
         get: operations["get_analysis_api_analyses__job_id__get"];
         put?: never;
@@ -382,6 +385,8 @@ export interface components {
             report?: {
                 [key: string]: unknown;
             } | null;
+            /** @description Stages of a started job; null while queued or after a restart. */
+            progress?: components["schemas"]["ProgressOut"] | null;
         };
         /** Body_upload_avatar_api_account_avatar_put */
         Body_upload_avatar_api_account_avatar_put: {
@@ -503,6 +508,56 @@ export interface components {
              * @description 8-128 characters.
              */
             new_password: string;
+        };
+        /**
+         * ProgressOut
+         * @description What a running job has really done so far (no estimates).
+         */
+        ProgressOut: {
+            /**
+             * Stage
+             * @description Current stage: `metadata` (video details), `transcript`, then `summarize` (one LLM call) or `map` (one call per chunk) and `combine`, then `save`.
+             */
+            stage: ("metadata" | "transcript" | "summarize" | "map" | "combine" | "save") | null;
+            /**
+             * Steps
+             * @description Stages reached, in order, with their start.
+             */
+            steps: components["schemas"]["ProgressStepOut"][];
+            /**
+             * Chunks Total
+             * @description Chunks of a long video (Map step), else null.
+             */
+            chunks_total: number | null;
+            /**
+             * Chunks Done
+             * @description Chunks already summarized and accepted.
+             */
+            chunks_done: number;
+            /** @description Video details, once read. */
+            video: components["schemas"]["ProgressVideoOut"] | null;
+        };
+        /** ProgressStepOut */
+        ProgressStepOut: {
+            /**
+             * Stage
+             * @enum {string}
+             */
+            stage: "metadata" | "transcript" | "summarize" | "map" | "combine" | "save";
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+        };
+        /** ProgressVideoOut */
+        ProgressVideoOut: {
+            /** Title */
+            title: string;
+            /** Channel */
+            channel?: string | null;
+            /** Duration Seconds */
+            duration_seconds?: number | null;
         };
         /** QuotaOut */
         QuotaOut: {

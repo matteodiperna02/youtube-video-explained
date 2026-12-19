@@ -5,6 +5,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from app.core.progress import Stage
 from app.db.models import AnalysisJob
 from app.db.repositories import HistoryEntry
 from app.services.accounts import LoggedUser
@@ -86,6 +87,30 @@ class QuotaOut(BaseModel):
     max_video_seconds: int = Field(description="Longest video that can be analyzed.")
 
 
+class ProgressVideoOut(BaseModel):
+    title: str
+    channel: str | None = None
+    duration_seconds: int | None = None
+
+
+class ProgressStepOut(BaseModel):
+    stage: Stage
+    started_at: datetime
+
+
+class ProgressOut(BaseModel):
+    """What a running job has really done so far (no estimates)."""
+
+    stage: Stage | None = Field(
+        description="Current stage: `metadata` (video details), `transcript`, then "
+        "`summarize` (one LLM call) or `map` (one call per chunk) and `combine`, then `save`."
+    )
+    steps: list[ProgressStepOut] = Field(description="Stages reached, in order, with their start.")
+    chunks_total: int | None = Field(description="Chunks of a long video (Map step), else null.")
+    chunks_done: int = Field(description="Chunks already summarized and accepted.")
+    video: ProgressVideoOut | None = Field(description="Video details, once read.")
+
+
 class AnalysisOut(BaseModel):
     """An analysis: a background job, or a report taken straight from the cache."""
 
@@ -101,10 +126,17 @@ class AnalysisOut(BaseModel):
     report: dict | None = Field(
         None, description="Canonical JSON report (video, summary, meta), once done."
     )
+    progress: ProgressOut | None = Field(
+        None, description="Stages of a started job; null while queued or after a restart."
+    )
 
     @classmethod
     def from_job(
-        cls, job: AnalysisJob, report: dict | None = None, error: ErrorDetail | None = None
+        cls,
+        job: AnalysisJob,
+        report: dict | None = None,
+        error: ErrorDetail | None = None,
+        progress: dict | None = None,
     ):
         return cls(
             job_id=job.id,
@@ -117,6 +149,7 @@ class AnalysisOut(BaseModel):
             created_at=as_utc(job.created_at),
             updated_at=as_utc(job.updated_at),
             report=report,
+            progress=progress,
         )
 
 
