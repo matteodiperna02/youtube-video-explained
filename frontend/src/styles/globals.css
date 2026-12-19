@@ -28,6 +28,9 @@
   --color-chart-3: var(--chart-3);
   --color-chart-2: var(--chart-2);
   --color-chart-1: var(--chart-1);
+  --color-series-new: var(--series-new);
+  --color-series-cached: var(--series-cached);
+  --color-series-failed: var(--series-failed);
   --color-ring: var(--ring);
   --color-input: var(--input);
   --color-border: var(--border);
@@ -87,6 +90,11 @@
   --chart-3: oklch(0.7 0.13 182);
   --chart-4: oklch(0.45 0.07 190);
   --chart-5: oklch(0.8 0.1 180);
+  /* Analytics, analyses per day (TODO item 5): palette checked with the dataviz
+     validator (colorblind separation, lightness, contrast) on each surface. */
+  --series-new: #00b894;
+  --series-cached: #f2a600;
+  --series-failed: #dc3c3d;
   --radius: 0.75rem;
   --sidebar: oklch(0.982 0.004 200);
   --sidebar-foreground: oklch(0.3 0.015 220);
@@ -128,6 +136,9 @@
   --chart-3: oklch(0.85 0.1 180);
   --chart-4: oklch(0.55 0.08 190);
   --chart-5: oklch(0.9 0.06 180);
+  --series-new: #00a888;
+  --series-cached: #d28e05;
+  --series-failed: #dc3c3d;
   --sidebar: oklch(0.18 0.009 220);
   --sidebar-foreground: oklch(0.9 0.006 200);
   --sidebar-primary: oklch(0.78 0.13 182);

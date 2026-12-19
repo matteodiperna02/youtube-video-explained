@@ -1,4 +1,4 @@
-import { ChevronsLeft, Folder, FolderPlus, History, Plus } from 'lucide-react'
+import { ChartColumn, ChevronsLeft, Folder, FolderPlus, History, Plus } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { NavLink, useLocation, useNavigate } from 'react-router'
@@ -257,6 +257,15 @@ export function SidebarContent({
               to="/history"
               icon={<History />}
               label={t('History')}
+              collapsed={collapsed}
+              onNavigate={onNavigate}
+            />
+          </li>
+          <li>
+            <SideLink
+              to="/analytics"
+              icon={<ChartColumn />}
+              label={t('Analytics')}
               collapsed={collapsed}
               onNavigate={onNavigate}
             />

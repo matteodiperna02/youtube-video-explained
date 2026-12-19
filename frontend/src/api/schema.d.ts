@@ -237,6 +237,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/analytics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Your analytics
+         * @description Your new, cached and failed analyses with their real cost, from the analysis log.
+         *     Only your own; numbers only (no prompts, responses or error details).
+         */
+        get: operations["get_analytics_api_analytics_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/history": {
         parameters: {
             query?: never;
@@ -460,6 +481,119 @@ export interface components {
             /** @description Stages of a started job; null while queued or after a restart. */
             progress?: components["schemas"]["ProgressOut"] | null;
         };
+        /** AnalyticsDayOut */
+        AnalyticsDayOut: {
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /**
+             * Done
+             * @description New analyses.
+             */
+            done: number;
+            /**
+             * Cached
+             * @description Reports served from the cache.
+             */
+            cached: number;
+            /**
+             * Error
+             * @description Failed analyses.
+             */
+            error: number;
+        };
+        /**
+         * AnalyticsOut
+         * @description Your analyses in the period, from the analysis log. Numbers only.
+         */
+        AnalyticsOut: {
+            /**
+             * Days
+             * @description Length of the period; null: since your first analysis.
+             */
+            days: number | null;
+            /**
+             * Start
+             * @description First day counted, in your time zone.
+             */
+            start: string | null;
+            /**
+             * End
+             * Format: date
+             * @description Last day counted (today, in your time zone).
+             */
+            end: string;
+            /**
+             * Log Enabled
+             * @description False: the analysis log is off (LLM_LOG), no data.
+             */
+            log_enabled: boolean;
+            /**
+             * First Run At
+             * @description Your first logged analysis, ever.
+             */
+            first_run_at: string | null;
+            /**
+             * New
+             * @description New analyses (LLM calls made).
+             */
+            new: number;
+            /**
+             * Cached
+             * @description Reports served from the cache, at no cost.
+             */
+            cached: number;
+            /** Failed */
+            failed: number;
+            /**
+             * Videos
+             * @description Distinct reports obtained (video and language).
+             */
+            videos: number;
+            /**
+             * Video Seconds
+             * @description Length of those videos.
+             */
+            video_seconds: number;
+            /**
+             * Cost Usd
+             * @description Real spending: every LLM call, retries and failures.
+             */
+            cost_usd: number;
+            /**
+             * Saved Usd
+             * @description What the reports served from the cache had cost.
+             */
+            saved_usd: number;
+            /** Input Tokens */
+            input_tokens: number;
+            /** Output Tokens */
+            output_tokens: number;
+            /**
+             * Avg Seconds
+             * @description Mean duration of a new analysis.
+             */
+            avg_seconds: number | null;
+            /**
+             * Avg Cost Usd
+             * @description Mean cost of a new analysis.
+             */
+            avg_cost_usd: number | null;
+            /** Per Day */
+            per_day: components["schemas"]["AnalyticsDayOut"][];
+            /**
+             * Failures
+             * @description Failed analyses by error code, most first.
+             */
+            failures: components["schemas"]["CountOut"][];
+            /**
+             * Languages
+             * @description Reports by summary language, most first.
+             */
+            languages: components["schemas"]["CountOut"][];
+        };
         /** Body_upload_avatar_api_account_avatar_put */
         Body_upload_avatar_api_account_avatar_put: {
             /**
@@ -468,6 +602,16 @@ export interface components {
              * @description PNG, JPEG, WebP or GIF, up to 5 MB.
              */
             avatar: string;
+        };
+        /** CountOut */
+        CountOut: {
+            /**
+             * Key
+             * @description Error code or summary language.
+             */
+            key: string;
+            /** Count */
+            count: number;
         };
         /** Credentials */
         Credentials: {
@@ -1332,6 +1476,49 @@ export interface operations {
             };
             /** @description No such job among yours */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_analytics_api_analytics_get: {
+        parameters: {
+            query?: {
+                /** @description Last 7, 30 or 90 days, or all */
+                period?: "7" | "30" | "90" | "all";
+                /** @description Your time zone (IANA, e.g. Europe/Rome); default UTC */
+                tz?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalyticsOut"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };

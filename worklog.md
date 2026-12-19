@@ -1032,3 +1032,28 @@ Plan: `docs/plan_files/PLAN-2-frontend-backend-split.md`. Author's choices (2026
 - Backend: 293 green tests on SQLite and MySQL. New `test_projects.py` (8 tests): rename personal and reversible (search by the new name, exports with the YouTube title, another user unaffected), name kept on a new request and forgotten after a removal, rename errors (Italian message, 404, CSRF), projects group reports (filter, counts, rename does not move), rename and delete a project (videos stay), name checks (case-insensitive duplicates 409, empty or too long 422), privacy between users, login required.
 - Frontend: 82 green tests. New `library.test.tsx` (10 tests): the two lines in the sidebar, rename in place with Enter, Escape cancels, delete with confirmation from the open report, move to a project, create a project with a taken name and then a free one, the project page (videos, rename, delete), empty and unknown project, the report page with the given name and the project. `tsc`, oxlint, Prettier and build clean.
 - Screenshots in headless Chromium with the API mocked: sidebar with projects and the icons on a hovered video, the folder menu, the rename field, the project page; light and dark.
+
+## TODO item 5 - Analytics page (implemented, browser check pending)
+
+**Backend**
+
+- New `app/services/analytics.py`: `user_analytics(factory, user_id, days, tz)` reads the finished runs (`done`, `cached`, `error`) of one user from `analysis_runs` (item 1), with the cost of the report of the cached ones, and adds them up in Python (few rows per user; the days in the user's time zone need no MySQL time zone tables). Totals: new, cached, failed, distinct reports (video + language) and their length, real spending (every call), saved by the cache, input and output tokens, average time and cost of a new analysis; a row for every day of the period; failures by error code; summary languages. `running` rows are left out.
+- New `GET /api/analytics?period=7|30|90|all&tz=<IANA>` (`app/web/routes/analytics.py`, schema `AnalyticsOut`): only the logged-in user's runs, numbers only; an unknown time zone falls back to UTC; `log_enabled` says whether `LLM_LOG` is on. OpenAPI schema and frontend types regenerated.
+
+**Frontend**
+
+- Sidebar: "Analytics" item (chart icon) under "History"; lazy page `/analytics`.
+- `pages/AnalyticsPage.tsx`: period switch (7 / 30 / 90 days / All, in the URL as `?period=`); four tiles (videos analyzed, spending, video summarized, saved by the cache) and a row with average time, tokens read and written; stacked columns per day (per month past 92 days) for new / from the cache / failed, with legend, y grid, a tooltip per column on hover and keyboard focus, and a "Show as a table" view; ranked bars for failures by reason (short labels for the error codes) and summary languages; empty state for a new account, notice when the log is off, a note on where the numbers come from.
+- Chart colors as theme tokens (`--series-new`, `--series-cached`, `--series-failed`), chosen with the dataviz palette validator in light and dark (colorblind separation, lightness band); the teal of the brand was too grey to be a series color.
+- Italian texts added.
+
+**TODO.md**
+
+- Items 9-11 added for a later refactoring, without plan files: roles (normal user / admin), analytics of a normal user limited to their own (already true), admin analytics of all users and an observability area for the AI API costs, with the context the agent needs to write their plans.
+
+**Checks**
+
+- Backend: 303 green tests on SQLite and MySQL. New `test_analytics.py` (5 tests): new, cached and failed analyses counted through the API (days, failures, languages, saved cost), privacy between users, period validation and login, log off, days in a time zone (an analysis at 23:30 UTC falls on the next day in Rome), "All" since the first analysis. ruff clean.
+- Frontend: 87 green tests. New `analytics.test.tsx` (5 tests): sidebar link, totals / days / failures / languages / table view, the period in the URL and in the request with the time zone, empty state, log off. `tsc`, oxlint, Prettier and build clean.
+- Screenshots in headless Chromium with the API mocked: light with a tooltip, dark, phone.
+

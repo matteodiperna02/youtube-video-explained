@@ -26,7 +26,7 @@ from app.services.llm_log import purge_payloads
 from app.web.deps import CSRF_COOKIE, WebContext, new_csrf_token, set_csrf_cookie
 from app.web.errors import install_error_handlers
 from app.web.frontend import mount_api_home, mount_frontend
-from app.web.routes import account, analyses, auth, history, projects, system
+from app.web.routes import account, analyses, analytics, auth, history, projects, system
 
 logger = logging.getLogger(__name__)
 
@@ -104,7 +104,7 @@ def create_app(settings: Settings | None = None, backend: Backend | None = None)
             set_csrf_cookie(response, request.state.csrf_token, settings)
         return response
 
-    for module in (auth, account, analyses, history, projects, system):
+    for module in (auth, account, analyses, analytics, history, projects, system):
         app.include_router(module.router)
     # Last: the frontend's catch-all route must not hide the API.
     if settings.frontend_dist is not None:

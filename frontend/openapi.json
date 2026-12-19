@@ -707,6 +707,92 @@
         }
       }
     },
+    "/api/analytics": {
+      "get": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "Your analytics",
+        "description": "Your new, cached and failed analyses with their real cost, from the analysis log.\nOnly your own; numbers only (no prompts, responses or error details).",
+        "operationId": "get_analytics_api_analytics_get",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "period",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "7",
+                "30",
+                "90",
+                "all"
+              ],
+              "type": "string",
+              "description": "Last 7, 30 or 90 days, or all",
+              "default": "30",
+              "title": "Period"
+            },
+            "description": "Last 7, 30 or 90 days, or all"
+          },
+          {
+            "name": "tz",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Your time zone (IANA, e.g. Europe/Rome); default UTC",
+              "title": "Tz"
+            },
+            "description": "Your time zone (IANA, e.g. Europe/Rome); default UTC"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalyticsOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/history": {
       "get": {
         "tags": [
@@ -1730,6 +1816,204 @@
         "title": "AnalysisOut",
         "description": "An analysis: a background job, or a report taken straight from the cache."
       },
+      "AnalyticsDayOut": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "done": {
+            "type": "integer",
+            "title": "Done",
+            "description": "New analyses."
+          },
+          "cached": {
+            "type": "integer",
+            "title": "Cached",
+            "description": "Reports served from the cache."
+          },
+          "error": {
+            "type": "integer",
+            "title": "Error",
+            "description": "Failed analyses."
+          }
+        },
+        "type": "object",
+        "required": [
+          "date",
+          "done",
+          "cached",
+          "error"
+        ],
+        "title": "AnalyticsDayOut"
+      },
+      "AnalyticsOut": {
+        "properties": {
+          "days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Days",
+            "description": "Length of the period; null: since your first analysis."
+          },
+          "start": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start",
+            "description": "First day counted, in your time zone."
+          },
+          "end": {
+            "type": "string",
+            "format": "date",
+            "title": "End",
+            "description": "Last day counted (today, in your time zone)."
+          },
+          "log_enabled": {
+            "type": "boolean",
+            "title": "Log Enabled",
+            "description": "False: the analysis log is off (LLM_LOG), no data."
+          },
+          "first_run_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Run At",
+            "description": "Your first logged analysis, ever."
+          },
+          "new": {
+            "type": "integer",
+            "title": "New",
+            "description": "New analyses (LLM calls made)."
+          },
+          "cached": {
+            "type": "integer",
+            "title": "Cached",
+            "description": "Reports served from the cache, at no cost."
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed"
+          },
+          "videos": {
+            "type": "integer",
+            "title": "Videos",
+            "description": "Distinct reports obtained (video and language)."
+          },
+          "video_seconds": {
+            "type": "integer",
+            "title": "Video Seconds",
+            "description": "Length of those videos."
+          },
+          "cost_usd": {
+            "type": "number",
+            "title": "Cost Usd",
+            "description": "Real spending: every LLM call, retries and failures."
+          },
+          "saved_usd": {
+            "type": "number",
+            "title": "Saved Usd",
+            "description": "What the reports served from the cache had cost."
+          },
+          "input_tokens": {
+            "type": "integer",
+            "title": "Input Tokens"
+          },
+          "output_tokens": {
+            "type": "integer",
+            "title": "Output Tokens"
+          },
+          "avg_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg Seconds",
+            "description": "Mean duration of a new analysis."
+          },
+          "avg_cost_usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg Cost Usd",
+            "description": "Mean cost of a new analysis."
+          },
+          "per_day": {
+            "items": {
+              "$ref": "#/components/schemas/AnalyticsDayOut"
+            },
+            "type": "array",
+            "title": "Per Day"
+          },
+          "failures": {
+            "items": {
+              "$ref": "#/components/schemas/CountOut"
+            },
+            "type": "array",
+            "title": "Failures",
+            "description": "Failed analyses by error code, most first."
+          },
+          "languages": {
+            "items": {
+              "$ref": "#/components/schemas/CountOut"
+            },
+            "type": "array",
+            "title": "Languages",
+            "description": "Reports by summary language, most first."
+          }
+        },
+        "type": "object",
+        "required": [
+          "days",
+          "start",
+          "end",
+          "log_enabled",
+          "first_run_at",
+          "new",
+          "cached",
+          "failed",
+          "videos",
+          "video_seconds",
+          "cost_usd",
+          "saved_usd",
+          "input_tokens",
+          "output_tokens",
+          "avg_seconds",
+          "avg_cost_usd",
+          "per_day",
+          "failures",
+          "languages"
+        ],
+        "title": "AnalyticsOut",
+        "description": "Your analyses in the period, from the analysis log. Numbers only."
+      },
       "Body_upload_avatar_api_account_avatar_put": {
         "properties": {
           "avatar": {
@@ -1745,6 +2029,25 @@
           "avatar"
         ],
         "title": "Body_upload_avatar_api_account_avatar_put"
+      },
+      "CountOut": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key",
+            "description": "Error code or summary language."
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "count"
+        ],
+        "title": "CountOut"
       },
       "Credentials": {
         "properties": {

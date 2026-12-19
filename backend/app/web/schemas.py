@@ -1,6 +1,6 @@
 """Request and response models of the API: they also generate the OpenAPI schema (/docs)."""
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -234,3 +234,42 @@ class LimitsOut(BaseModel):
 class HealthOut(BaseModel):
     status: Literal["ok"]
     database: Literal["ok"]
+
+
+# --- Analytics (TODO item 5) ----------------------------------------------------
+
+
+class AnalyticsDayOut(BaseModel):
+    date: date
+    done: int = Field(description="New analyses.")
+    cached: int = Field(description="Reports served from the cache.")
+    error: int = Field(description="Failed analyses.")
+
+
+class CountOut(BaseModel):
+    key: str = Field(description="Error code or summary language.")
+    count: int
+
+
+class AnalyticsOut(BaseModel):
+    """Your analyses in the period, from the analysis log. Numbers only."""
+
+    days: int | None = Field(description="Length of the period; null: since your first analysis.")
+    start: date | None = Field(description="First day counted, in your time zone.")
+    end: date = Field(description="Last day counted (today, in your time zone).")
+    log_enabled: bool = Field(description="False: the analysis log is off (LLM_LOG), no data.")
+    first_run_at: datetime | None = Field(description="Your first logged analysis, ever.")
+    new: int = Field(description="New analyses (LLM calls made).")
+    cached: int = Field(description="Reports served from the cache, at no cost.")
+    failed: int
+    videos: int = Field(description="Distinct reports obtained (video and language).")
+    video_seconds: int = Field(description="Length of those videos.")
+    cost_usd: float = Field(description="Real spending: every LLM call, retries and failures.")
+    saved_usd: float = Field(description="What the reports served from the cache had cost.")
+    input_tokens: int
+    output_tokens: int
+    avg_seconds: float | None = Field(description="Mean duration of a new analysis.")
+    avg_cost_usd: float | None = Field(description="Mean cost of a new analysis.")
+    per_day: list[AnalyticsDayOut]
+    failures: list[CountOut] = Field(description="Failed analyses by error code, most first.")
+    languages: list[CountOut] = Field(description="Reports by summary language, most first.")

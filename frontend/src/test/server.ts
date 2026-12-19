@@ -1,7 +1,7 @@
 import { HttpResponse, http } from 'msw'
 import { setupServer } from 'msw/node'
 
-import { errorBody, historyItem, quota, user } from './fixtures'
+import { analytics, errorBody, historyItem, quota, user } from './fixtures'
 
 /** Default answers: a logged-in user with one video. Tests override what they need. */
 export const defaultHandlers = [
@@ -13,6 +13,7 @@ export const defaultHandlers = [
     HttpResponse.json(historyItem({ report_id: Number(params.id) })),
   ),
   http.get('*/api/projects', () => HttpResponse.json({ items: [] })),
+  http.get('*/api/analytics', () => HttpResponse.json(analytics())),
   http.post('*/api/auth/logout', () => new HttpResponse(null, { status: 204 })),
 ]
 

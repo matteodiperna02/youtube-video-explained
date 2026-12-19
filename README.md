@@ -42,6 +42,7 @@ Built step by step with [PocketFlow](https://github.com/The-Pocket/PocketFlow) (
 - Report page with an embedded player that loads YouTube only when you click: every timestamp jumps to that moment. Table of contents that follows your reading, copy, download, the same video in the other language.
 - History with search by name; remove a report from your history.
 - Rename a video for yourself (pencil), delete it (trash), group videos in **projects** (folder), from the sidebar; each project has its own page.
+- **Analytics** page with your own numbers for the last 7, 30 or 90 days or for all time: videos analyzed, real spending, hours of video summarized, money saved by the cache, average time and cost, tokens, analyses per day (new, from the cache, failed), failures by reason, summary languages.
 - Light, dark or system theme; English or Italian interface; collapsible sidebar with your projects and recent videos; works on phones.
 
 **Limits and safety**
@@ -146,7 +147,8 @@ Never commit `.env`: it is ignored by git.
 4. On the **report page**, click a timestamp to play the video from that moment. Use the table of contents, copy the report, download it (PDF, Markdown, JSON), or open it in the other language.
 5. **History** lists every video you analyzed, newest first, with search by name. Removing a report from your history does not delete it for others.
 6. In the sidebar, point at a recent video for three icons: the **pencil** renames it in place (Enter saves, Escape cancels; an empty name brings back the YouTube title), the **folder** moves it to a project or makes a new one, the **trash** deletes it from your history after a confirmation. The name is only yours: the report and its downloads keep the title of the video. **Projects** are folders: create one with **+**, open it to see its videos, rename or delete it (its videos stay in your history). On phones the icons are always visible.
-7. **Settings**: profile picture (PNG, JPEG, WebP or GIF, at most 5 MB), password, theme and language. The theme, the language and the sidebar state are saved in the browser.
+7. **Analytics** (sidebar) shows what your analyses did and cost: choose the period (7, 30, 90 days or all), point at a column of the chart for that day, or open it as a table. The numbers come from the analysis log, so they start with your first logged analysis; only you see them.
+8. **Settings**: profile picture (PNG, JPEG, WebP or GIF, at most 5 MB), password, theme and language. The theme, the language and the sidebar state are saved in the browser.
 
 ## Command line
 
@@ -195,6 +197,7 @@ FastAPI, JSON only, under `/api`. Interactive documentation at `/docs`, schema a
 | `DELETE /api/history/{report_id}` | ✓ | Remove a report from your history |
 | `GET`, `POST /api/projects` | ✓ | Your projects (by name, with their number of videos); create one `{name}` |
 | `GET`, `PATCH`, `DELETE /api/projects/{project_id}` | ✓ | A project; rename it `{name}`; delete it (its videos stay in the history) |
+| `GET /api/analytics?period=7\|30\|90\|all&tz=` | ✓ | Your analytics in the period (days in the IANA time zone `tz`, default UTC): numbers only |
 
 **Authentication.** Login sets an HttpOnly session cookie. Every `POST`, `PUT`, `PATCH` and `DELETE` must also send the value of the `csrftoken` cookie in the `X-CSRF-Token` header (double-submit). The web app does this for you.
 
@@ -297,7 +300,7 @@ Graphical clients (DBeaver, MySQL Workbench, a VS Code MySQL extension): host `1
 
 ## Analysis log
 
-Every analysis (from the web or the CLI, new, cached or failed) is a **run**, and every request to OpenAI is an **LLM call**, saved with model, times, tokens, real cost (retries and rejected answers included), outcome, prompts and response. The log is for the author only: no web page shows it.
+Every analysis (from the web or the CLI, new, cached or failed) is a **run**, and every request to OpenAI is an **LLM call**, saved with model, times, tokens, real cost (retries and rejected answers included), outcome, prompts and response. The log is for the author only: no web page shows its content. The **Analytics** page shows each user only the numbers of their own runs.
 
 ```bash
 cd backend

@@ -17,6 +17,7 @@ import { useCallback } from 'react'
 
 import {
   type Analysis,
+  type Analytics,
   ApiError,
   type HistoryItem,
   type Project,
@@ -37,6 +38,7 @@ export const keys = {
   entry: (reportId: number) => ['entry', reportId] as const,
   entryAll: ['entry'] as const,
   projects: ['projects'] as const,
+  analytics: (period: AnalyticsPeriod) => ['analytics', period] as const,
   report: (id: number) => ['report', id] as const,
   job: (id: string) => ['job', id] as const,
 }
@@ -142,6 +144,21 @@ export function useProjects() {
   return useQuery({
     queryKey: keys.projects,
     queryFn: async (): Promise<Project[]> => unwrap(await api.GET('/api/projects')).items,
+  })
+}
+
+export type AnalyticsPeriod = '7' | '30' | '90' | 'all'
+
+/** The user's analytics (TODO item 5), days counted in the browser's time zone. */
+export function useAnalytics(period: AnalyticsPeriod) {
+  return useQuery({
+    queryKey: keys.analytics(period),
+    queryFn: async (): Promise<Analytics> => {
+      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone
+      return unwrap(await api.GET('/api/analytics', { params: { query: { period, tz } } }))
+    },
+    staleTime: 0, // new analyses change it: fresh numbers at every visit
+    placeholderData: keepPreviousData, // the old period stays while the new one loads
   })
 }
 

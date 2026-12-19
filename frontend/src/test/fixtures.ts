@@ -1,4 +1,4 @@
-import type { Analysis, HistoryItem, Project, Quota, Report, User } from '@/api/client'
+import type { Analysis, Analytics, HistoryItem, Project, Quota, Report, User } from '@/api/client'
 
 export const VIDEO_ID = 'dQw4w9WgXcQ'
 
@@ -80,4 +80,36 @@ export const job = (overrides: Partial<Analysis> = {}): Analysis => ({
 
 export const errorBody = (code: string, message: string, field: string | null = null) => ({
   error: { code, message, field },
+})
+
+/** Analytics of the last 7 days (TODO item 5): two busy days. */
+export const analytics = (overrides: Partial<Analytics> = {}): Analytics => ({
+  days: 7,
+  start: '2026-12-13',
+  end: '2026-12-19',
+  log_enabled: true,
+  first_run_at: '2026-12-01T10:00:00Z',
+  new: 3,
+  cached: 2,
+  failed: 1,
+  videos: 4,
+  video_seconds: 5400,
+  cost_usd: 0.0123,
+  saved_usd: 0.004,
+  input_tokens: 45200,
+  output_tokens: 6100,
+  avg_seconds: 38.4,
+  avg_cost_usd: 0.0041,
+  per_day: ['13', '14', '15', '16', '17', '18', '19'].map((d) => ({
+    date: `2026-12-${d}`,
+    done: d === '18' ? 2 : d === '19' ? 1 : 0,
+    cached: d === '19' ? 2 : 0,
+    error: d === '18' ? 1 : 0,
+  })),
+  failures: [{ key: 'no_transcript', count: 1 }],
+  languages: [
+    { key: 'it', count: 4 },
+    { key: 'en', count: 1 },
+  ],
+  ...overrides,
 })
