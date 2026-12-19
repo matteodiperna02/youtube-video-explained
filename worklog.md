@@ -1057,3 +1057,5 @@ Plan: `docs/plan_files/PLAN-2-frontend-backend-split.md`. Author's choices (2026
 - Frontend: 87 green tests. New `analytics.test.tsx` (5 tests): sidebar link, totals / days / failures / languages / table view, the period in the URL and in the request with the time zone, empty state, log off. `tsc`, oxlint, Prettier and build clean.
 - Screenshots in headless Chromium with the API mocked: light with a tooltip, dark, phone.
 
+
+**README, after item 5:** status line brought up to date (TODO items 1-8, 303 + 87 tests), and the Phases table now lists every step of the roadmap in order: phases 0-7c, TODO items 1-8 (implemented, manual checks pending), Phase 8, TODO items 9-11 (roles, own analytics, admin and AI cost observability), Phases 9 and 10. Repository layout and table list mention projects and analytics.

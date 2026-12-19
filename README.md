@@ -4,7 +4,7 @@ Turn any YouTube video into a clear, structured report: a short overview, the ke
 
 Built step by step with [PocketFlow](https://github.com/The-Pocket/PocketFlow) (LLM workflows), Python, FastAPI and MySQL on the backend, and React + TypeScript on the frontend. Every phase, from requirements to deploy, is documented in this repository.
 
-> **Status:** Phase 7 implemented, then the frontend and backend split (TODO item 2): a React + TypeScript single-page app ([`frontend/`](frontend/)) on top of a FastAPI JSON API ([`backend/`](backend/)), MySQL 8, accounts, per-user history and a log of every LLM call. 260 backend tests and 70 frontend tests. Real-video checks (Phases 3-7) are pending while YouTube blocks the IP. Next: Phase 8, tests and CI.
+> **Status:** Phase 7 implemented, then the frontend and backend split and the TODO items 1-8: a React + TypeScript single-page app ([`frontend/`](frontend/)) on top of a FastAPI JSON API ([`backend/`](backend/)), MySQL 8, accounts, per-user history, projects, PDF export, live analysis progress, a personal Analytics page and a log of every LLM call. 303 backend tests and 87 frontend tests. Real-video checks are pending (the checklists are in `TODO.md`, kept out of git). Next: Phase 8, tests and CI; then user roles and the admin area (TODO items 9-11), deploy and release. Full table: [Phases](#phases).
 
 ## Contents
 
@@ -265,7 +265,7 @@ or simply `scripts/start.sh --prod`. FastAPI then serves the app on its own port
 
 ## Database
 
-MySQL 8.4 runs in the `db` container ([docker-compose.yml](docker-compose.yml)), reachable only from this machine. The database is `yve`, the test database `yve_test`. Tables: `users`, `sessions`, `videos`, `transcripts`, `reports`, `user_reports` (history), `analysis_jobs`, and the analysis log `analysis_runs`, `llm_calls`, `llm_call_payloads`. The models are in [`backend/app/db/models.py`](backend/app/db/models.py), the migrations in `backend/app/db/migrations/`. Full reference (ER and logical schema, columns, sample rows): [docs/database.md](docs/database.md).
+MySQL 8.4 runs in the `db` container ([docker-compose.yml](docker-compose.yml)), reachable only from this machine. The database is `yve`, the test database `yve_test`. Tables: `users`, `sessions`, `videos`, `transcripts`, `reports`, `user_reports` (history), `projects`, `analysis_jobs`, and the analysis log `analysis_runs`, `llm_calls`, `llm_call_payloads`. The models are in [`backend/app/db/models.py`](backend/app/db/models.py), the migrations in `backend/app/db/migrations/`. Full reference (ER and logical schema, columns, sample rows): [docs/database.md](docs/database.md).
 
 Open a MySQL shell inside the container (credentials come from the container, nothing to type):
 
@@ -323,9 +323,9 @@ backend/                Python project, managed with uv
 │   ├── core/           PocketFlow flow and nodes, prompts, schemas, error codes
 │   ├── utils/          call_llm, YouTube, chunking, language, report rendering (Jinja2 templates, PDF with fpdf2)
 │   ├── db/             SQLAlchemy models, stores and repositories, Alembic migrations
-│   ├── services/       use cases shared by CLI and web: analysis, accounts, avatars, jobs, LLM log
+│   ├── services/       use cases shared by CLI and web: analysis, accounts, avatars, jobs, LLM log, analytics
 │   ├── cli/            CLI commands
-│   └── web/            FastAPI: routes (auth, account, analyses, history, system), errors and
+│   └── web/            FastAPI: routes (auth, account, analyses, history, projects, analytics, system), errors and
 │                       their translations, OpenAPI export, serving of the built frontend
 ├── tests/
 └── experiments/        learning exercises and measurements
@@ -362,7 +362,7 @@ worklog.md              what was done in every phase, with decisions and checks
 
 ## Phases
 
-Each phase has a page in [`docs/phases/`](docs/phases/) and a git tag.
+Each phase has a page in [`docs/phases/`](docs/phases/) and a git tag. The rows marked "TODO n" are the requests of the author collected after Phase 7c in `TODO.md` (kept out of git), each with its manual checks; plans of the bigger ones are in [`docs/plan_files/`](docs/plan_files/).
 
 | # | Phase | Status | Docs |
 | --- | --- | --- | --- |
@@ -376,11 +376,20 @@ Each phase has a page in [`docs/phases/`](docs/phases/) and a git tag.
 | 7 | Web frontend | Implemented, then replaced by the React app | [07-web-frontend](docs/phases/07-web-frontend.md) |
 | 7b | UI/UX review | Implemented | [07b-ui-ux-review](docs/phases/07b-ui-ux-review.md) |
 | 7c | App shell, account menu, settings, Italian interface | Implemented | [worklog](worklog.md) |
-| — | Log of every analysis and LLM call | Implemented, real-video check pending | [PLAN-1](docs/plan_files/PLAN-1-llm-log.md) |
-| — | Frontend and backend split (React + TypeScript) | Implemented, real-video check pending | [PLAN-2](docs/plan_files/PLAN-2-frontend-backend-split.md) |
-| 8 | Tests and CI | To do | |
-| 9 | Deploy | To do | |
-| 10 | Final docs and release | To do | |
+| TODO 1 | Log of every analysis and LLM call | Implemented, real-video check pending | [PLAN-1](docs/plan_files/PLAN-1-llm-log.md) |
+| TODO 2 | Frontend and backend split (React + TypeScript) | Implemented, real-video check pending | [PLAN-2](docs/plan_files/PLAN-2-frontend-backend-split.md) |
+| TODO 3 | PDF download of the report | Implemented, browser and PDF viewer check pending | [worklog](worklog.md) |
+| TODO 4 | Loading screen with the real stages of the analysis | Implemented, real-analysis check pending | [worklog](worklog.md) |
+| TODO 5 | Analytics page (the user's own numbers) | Implemented, browser check pending | [worklog](worklog.md) |
+| TODO 6 | Divider above "Recent" in the sidebar | Implemented, browser check pending | [worklog](worklog.md) |
+| TODO 7 | Rename, delete and group videos in projects | Implemented, browser check pending | [worklog](worklog.md) |
+| TODO 8 | Favicon from the header logo | Implemented, browser check pending | [worklog](worklog.md) |
+| 8 | Tests and CI (coverage, pre-commit, GitHub Actions) | To do | [roadmap](docs/phases/complete-roadmap.md) |
+| TODO 9 | User roles: normal user and admin | To do, plan to write | |
+| TODO 10 | Analytics of a normal user limited to their own | Done since TODO 5; test to add with the roles | |
+| TODO 11 | Admin: analytics of all users and observability of the AI costs | To do after TODO 9, plan to write | |
+| 9 | Deploy (Docker image, hosting, HTTPS, YouTube proxy, monitoring) | To do | [roadmap](docs/phases/complete-roadmap.md) |
+| 10 | Final docs and release `v1.0` | To do | [roadmap](docs/phases/complete-roadmap.md) |
 
 ## Troubleshooting
 
