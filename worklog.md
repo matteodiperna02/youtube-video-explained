@@ -945,3 +945,34 @@ Plan: `docs/plan_files/PLAN-2-frontend-backend-split.md`. Author's choices (2026
 **Follow-up: complete README (author's request)**
 
 - `README.md` rewritten as the complete entry point: features, how it works (diagram), tech stack, quick start and script options, every `.env` setting with its default, a guide to the web app, CLI commands, the API endpoints with authentication and error codes, development (backend, frontend, API contract, texts, production build), database, analysis log, layout, a map of the documentation, phases (7c, the analysis log and the split included) and troubleshooting. Facts checked against the code (CLI help, OpenAPI paths, settings, limits); every relative link checked.
+
+## TODO item 3 - PDF download of the report (implemented, browser check pending)
+
+**Choice**
+
+- The PDF is built on the server in pure Python with **fpdf2** (`backend/app/utils/render_pdf.py`), drawn block by block with the light palette and the Geist fonts of the web app. Discarded: WeasyPrint (needs Pango and Cairo installed on the system), headless Chromium (about 150 MB in the future Docker image, and slow to start), `window.print()` in the browser (a print dialog, not a download, and the result depends on the browser).
+- Fonts: Geist Regular, Medium, SemiBold, Italic and Geist Mono Medium, copied as TTF from the `geist` npm package into `backend/app/utils/fonts/` with their license (`OFL.txt`, which allows redistribution). They are embedded as subsets: a PDF of two pages is about 50 KB and is built in about 0.2 s.
+
+**What the PDF has**
+
+- A4. On page 1: a brand line, the app name, the title, a line with the channel, length (clock icon), a language label and "Watch on YouTube". Then the notices (automatic subtitles, little speech) in the warning style, the summary in a tinted box, the key points with check marks, the sections with a timestamp label in Geist Mono, the conclusions, and the video description in small text at the end.
+- The timestamps are links to the video at that second (`&t=125s`). The PDF has bookmarks (summary, key points, every section with its time, conclusions, description) and its title, author (the channel), language and date in the document properties.
+- From page 2 on, a header with the video title (cut with "…" when long). On every page a footer with model, prompt version, date and "n / N".
+- Headings never end a page alone. A summary longer than a page is printed without its box instead of overflowing the page.
+- Other scripts: Geist covers Latin, Cyrillic and Greek. For the rest (a Japanese title, for example) a fallback font is used only when the report needs it: `PDF_FALLBACK_FONT` (new optional setting), otherwise macOS Arial Unicode or Linux Noto CJK / DejaVu if present. Characters that no font can draw (emoji, or CJK without a fallback) are removed with their extra spaces, instead of printing empty boxes.
+
+**Where it is available**
+
+- API: `GET /api/history/{id}?format=pdf` (`application/pdf`; with `download=true`, `<video>_<lang>.pdf`). OpenAPI schema and frontend types regenerated.
+- Report page: "Download" menu with icons, PDF first, then Markdown and JSON.
+- CLI: `--format pdf` on `analyze` and `show` (`render_report` returns bytes for `pdf`, and the CLI writes them as bytes).
+
+**Checks**
+
+- Backend: 266 green tests on SQLite and MySQL. New: `test_render_pdf.py` (6 tests, read back with `pypdf`, a new dev dependency: text and labels in the report's language, document properties, timestamp links, bookmarks, a long report over several pages with page numbers, characters without a font removed, fallback font chosen). The download test covers `pdf`, the CLI test covers `show --format pdf`. `ruff` clean.
+- Frontend: 70 green tests (the download menu test checks the three entries and their links). `tsc`, oxlint, Prettier and build clean.
+- PDF of the report saved in the development database, plus test cases (Japanese and Cyrillic title, emoji, a 3-line title, a very long summary, 18 sections, a long description, no channel and no length), rendered to images and checked by eye.
+
+**Left to the author**
+
+- From the report page, Download → PDF: open the file and check the look, the timestamp links and the bookmarks in your PDF viewer.

@@ -264,6 +264,8 @@ export interface paths {
         /**
          * A saved report
          * @description Only reports in your history. No YouTube or LLM calls.
+         *
+         *     `pdf` has the look of the report page (A4, clickable timestamps, bookmarks).
          */
         get: operations["get_report_api_history__report_id__get"];
         put?: never;
@@ -1207,7 +1209,7 @@ export interface operations {
     get_report_api_history__report_id__get: {
         parameters: {
             query?: {
-                format?: "json" | "md" | "html";
+                format?: "json" | "md" | "html" | "pdf";
                 /** @description Send it as a file to save (`Content-Disposition`). */
                 download?: boolean;
             };
@@ -1220,7 +1222,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The report: JSON (canonical), Markdown or standalone HTML page */
+            /** @description The report: JSON (canonical), Markdown, standalone HTML page or PDF */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -1229,6 +1231,7 @@ export interface operations {
                     "application/json": components["schemas"]["Report"];
                     "text/markdown": unknown;
                     "text/html": unknown;
+                    "application/pdf": string;
                 };
             };
             /** @description Not logged in */

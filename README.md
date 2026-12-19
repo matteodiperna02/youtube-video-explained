@@ -77,7 +77,7 @@ The CLI calls the same services directly. Details: [docs/architecture.md](docs/a
 | --- | --- |
 | LLM workflow | PocketFlow, OpenAI Responses API (default model `gpt-5.4-mini`) with structured outputs (Pydantic) |
 | YouTube | `youtube-transcript-api` for transcripts; oEmbed for metadata |
-| Backend | Python 3.12 (managed by [uv](https://docs.astral.sh/uv/)), FastAPI, Uvicorn, SQLAlchemy 2, Alembic, PyMySQL, Argon2, Pillow, Jinja2 (report exports) |
+| Backend | Python 3.12 (managed by [uv](https://docs.astral.sh/uv/)), FastAPI, Uvicorn, SQLAlchemy 2, Alembic, PyMySQL, Argon2, Pillow, Jinja2 (report exports), fpdf2 with the Geist fonts (PDF export) |
 | Database | MySQL 8.4 in Docker; without it, files (CLI only); SQLite in the tests |
 | Frontend | React 19, TypeScript 5.9 (strict), Vite 8, Tailwind CSS v4, shadcn/ui, React Router, TanStack Query, `openapi-fetch` + `openapi-typescript`, i18next, react-hook-form + zod, sonner, lucide-react |
 | Tests and quality | pytest, ruff; Vitest, Testing Library, MSW, oxlint, Prettier |
@@ -126,6 +126,7 @@ All settings live in one `.env` file at the repository root, read by Docker Comp
 | `TEST_DATABASE_URL` | MySQL `yve_test` | Optional: the database tests also run on MySQL (they always run on SQLite). |
 | `SESSION_DAYS` | `30` | How long a login lasts. |
 | `FRONTEND_DIST` | empty | Built frontend for the API to serve on one port (`start.sh --prod` sets it). Empty: the API serves only `/api` and `/docs`. |
+| `PDF_FALLBACK_FONT` | empty | Font file for the scripts the PDF font (Geist) lacks, such as Japanese. Empty: macOS Arial Unicode or Linux Noto CJK / DejaVu if present; otherwise those characters are left out. |
 | `DAILY_ANALYSIS_LIMIT` | `20` | New analyses per user in 24 hours. |
 | `MAX_CONCURRENT_JOBS` | `2` | Analyses running at the same time. |
 | `COOKIE_SECURE` | `false` | Set to `true` behind HTTPS: cookies are then sent only over HTTPS. |
@@ -141,7 +142,7 @@ Never commit `.env`: it is ignored by git.
 1. Open http://127.0.0.1:5173/ (or the `--prod` address) and **sign up** with an email and a password of 8 to 128 characters.
 2. On the **home page**, paste a YouTube link. The video preview appears as soon as the link is recognized. Choose the summary language and press **Analyze**.
 3. A cached video opens at once. A new one opens the **analysis page**: steps and elapsed time, usually 10 to 60 seconds. On an error you see why, and **Try again**.
-4. On the **report page**, click a timestamp to play the video from that moment. Use the table of contents, copy the report, download it (Markdown, HTML, JSON), or open it in the other language.
+4. On the **report page**, click a timestamp to play the video from that moment. Use the table of contents, copy the report, download it (PDF, Markdown, JSON), or open it in the other language.
 5. **History** lists every video you analyzed, newest first, with search by title. Removing a report from your history does not delete it for others.
 6. **Settings**: profile picture (PNG, JPEG, WebP or GIF, at most 5 MB), password, theme and language. The theme, the language and the sidebar state are saved in the browser.
 
@@ -154,7 +155,7 @@ cd backend
 uv run python main.py register --email you@example.com     # create an account (asks for the password)
 uv run python main.py login --email you@example.com        # the session lasts SESSION_DAYS days
 uv run python main.py whoami
-uv run python main.py analyze --url <youtube-url> --lang it --format md   # md, html or json; --out <file>
+uv run python main.py analyze --url <youtube-url> --lang it --format md   # md, html, json or pdf; --out <file>
 uv run python main.py history [--search <text>] [--limit N]
 uv run python main.py show <id>                             # reopen a saved report, no new LLM calls
 uv run python main.py forget <id>                           # remove it from your history
@@ -186,7 +187,7 @@ FastAPI, JSON only, under `/api`. Interactive documentation at `/docs`, schema a
 | `POST /api/analyses` | ✓ | Analyze `{url, language}`: `200` with the report if cached, otherwise `202` with a `job_id` |
 | `GET /api/analyses/{job_id}` | ✓ | Job status: `queued`, `running`, `done` (with the report) or `error` (with the code) |
 | `GET /api/history` | ✓ | Your analyzed videos, newest first (`search` filters by title, `limit` up to 200) |
-| `GET /api/history/{report_id}` | ✓ | A report: `format=json` (default), `md` or `html`; `download=true` to save it as a file |
+| `GET /api/history/{report_id}` | ✓ | A report: `format=json` (default), `md`, `html` or `pdf`; `download=true` to save it as a file |
 | `DELETE /api/history/{report_id}` | ✓ | Remove a report from your history |
 
 **Authentication.** Login sets an HttpOnly session cookie. Every `POST`, `PUT` and `DELETE` must also send the value of the `csrftoken` cookie in the `X-CSRF-Token` header (double-submit). The web app does this for you.
@@ -311,7 +312,7 @@ backend/                Python project, managed with uv
 ├── app/
 │   ├── config.py       settings from the repo-root .env
 │   ├── core/           PocketFlow flow and nodes, prompts, schemas, error codes
-│   ├── utils/          call_llm, YouTube, chunking, language, report rendering (Jinja2 templates)
+│   ├── utils/          call_llm, YouTube, chunking, language, report rendering (Jinja2 templates, PDF with fpdf2)
 │   ├── db/             SQLAlchemy models, stores and repositories, Alembic migrations
 │   ├── services/       use cases shared by CLI and web: analysis, accounts, avatars, jobs, LLM log
 │   ├── cli/            CLI commands

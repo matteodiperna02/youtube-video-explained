@@ -94,6 +94,6 @@ export function unwrap<T>(result: { data?: T; error?: unknown; response: Respons
 }
 
 /** URL of a report file, with `Content-Disposition: attachment` (plain link, same origin). */
-export function reportFileUrl(reportId: number, format: 'md' | 'json') {
+export function reportFileUrl(reportId: number, format: 'md' | 'json' | 'pdf') {
   return `/api/history/${reportId}?format=${format}&download=true`
 }

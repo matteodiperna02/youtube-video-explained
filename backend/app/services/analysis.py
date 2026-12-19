@@ -20,7 +20,7 @@ from app.utils.youtube import parse_video_url
 
 @dataclass
 class AnalysisResult:
-    output: str  # rendered report (md, html or json)
+    output: str | bytes  # rendered report: md, html or json text; pdf bytes
     report: dict  # canonical JSON report
     report_id: str  # database id (MySQL) or file key
     from_cache: bool

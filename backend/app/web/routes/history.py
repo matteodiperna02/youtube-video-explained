@@ -47,11 +47,12 @@ def list_history(
     responses={
         200: {
             "model": Report,
-            "description": "The report: JSON (canonical), Markdown or standalone HTML page",
+            "description": "The report: JSON (canonical), Markdown, standalone HTML page or PDF",
             "content": {
                 "application/json": {},
                 "text/markdown": {},
                 "text/html": {},
+                "application/pdf": {"schema": {"type": "string", "format": "binary"}},
             },
         }
     }
@@ -61,12 +62,14 @@ def get_report(
     report_id: ReportId,
     user: CurrentUser,
     ctx: Ctx,
-    format: Literal["json", "md", "html"] = "json",
+    format: Literal["json", "md", "html", "pdf"] = "json",
     download: Annotated[
         bool, Query(description="Send it as a file to save (`Content-Disposition`).")
     ] = False,
 ):
-    """Only reports in your history. No YouTube or LLM calls."""
+    """Only reports in your history. No YouTube or LLM calls.
+
+    `pdf` has the look of the report page (A4, clickable timestamps, bookmarks)."""
     report = ctx.backend.history.get_report(user.id, report_id)
     if report is None:
         raise _not_found(report_id)
@@ -74,6 +77,8 @@ def get_report(
         response = JSONResponse(report)
     elif format == "html":
         response = HTMLResponse(render_report(report, format))
+    elif format == "pdf":
+        response = Response(render_report(report, format), media_type="application/pdf")
     else:
         response = PlainTextResponse(
             render_report(report, format), media_type="text/markdown; charset=utf-8"

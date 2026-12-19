@@ -52,10 +52,18 @@ describe('report page', () => {
     withReport()
     const { user } = renderApp('/reports/7')
     await user.click(await screen.findByRole('button', { name: 'Download' }))
-    expect(await screen.findByRole('menuitem', { name: 'Markdown (.md)' })).toHaveAttribute(
-      'href',
-      '/api/history/7?format=md&download=true',
-    )
+    const items = await screen.findAllByRole('menuitem')
+    expect(items.map((item) => item.textContent)).toEqual(['PDF', 'Markdown (.md)', 'JSON'])
+    for (const [name, format] of [
+      ['PDF', 'pdf'],
+      ['Markdown (.md)', 'md'],
+      ['JSON', 'json'],
+    ]) {
+      expect(screen.getByRole('menuitem', { name })).toHaveAttribute(
+        'href',
+        `/api/history/7?format=${format}&download=true`,
+      )
+    }
   })
 
   it('removes the report after a confirmation', async () => {

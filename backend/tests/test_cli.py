@@ -67,6 +67,9 @@ def test_analyze_history_show_without_new_llm_calls(cli, fake_youtube, fake_llm,
     code, out, _ = cli("show", report_id, "--format", "html", "--out", str(tmp_path / "r.html"))
     assert code == 0
     assert (tmp_path / "r.html").read_text().startswith("<!DOCTYPE html>")
+    code, out, _ = cli("show", report_id, "--format", "pdf", "--out", str(tmp_path / "r.pdf"))
+    assert code == 0
+    assert (tmp_path / "r.pdf").read_bytes().startswith(b"%PDF-")
     assert (yt.metadata_calls, yt.transcript_calls, llm.calls) == (1, 1, 1)
 
 

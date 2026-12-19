@@ -1,11 +1,11 @@
 """Command line interface.
 
-    python main.py analyze --url <URL> [--lang it|en] [--format md|json|html] [--out FILE]
+    python main.py analyze --url <URL> [--lang it|en] [--format md|json|html|pdf] [--out FILE]
     python main.py register --email <EMAIL>       # Phase 5: needs DATABASE_URL (MySQL)
     python main.py login --email <EMAIL>
     python main.py logout | whoami
     python main.py history [--search TEXT] [--limit N]
-    python main.py show <ID> [--format md|json|html] [--out FILE]
+    python main.py show <ID> [--format md|json|html|pdf] [--out FILE]
     python main.py forget <ID>
     python main.py logs [--limit N] [--status STATUS] [--video ID]   # analysis log (author)
     python main.py logs show <RUN_ID> [--full]
@@ -36,7 +36,7 @@ from app.services.analysis import analyze
 from app.services.backend import Backend, open_backend
 from app.services.llm_log import LlmLog, RunIdFilter
 from app.utils.chunking import format_timestamp
-from app.utils.render import render_report
+from app.utils.render import FORMATS, render_report
 
 OUTPUT_DIR = BACKEND_ROOT / "output"
 SESSION_FILE = "cli_session.json"
@@ -136,13 +136,16 @@ def _read_password(args, confirm: bool = False) -> str:
     return password
 
 
-def _write_output(report: dict, content: str, fmt: str, out: str | None) -> Path:
+def _write_output(report: dict, content: str | bytes, fmt: str, out: str | None) -> Path:
     key = report_key(
         report["video"]["id"], report["summary"]["language"], report["meta"]["prompt_version"]
     )
     path = Path(out) if out else OUTPUT_DIR / f"{key}.{fmt}"
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(content, encoding="utf-8")
+    if isinstance(content, bytes):  # pdf
+        path.write_bytes(content)
+    else:
+        path.write_text(content, encoding="utf-8")
     return path
 
 
@@ -386,7 +389,7 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("analyze", help="summarize a YouTube video")
     p.add_argument("--url", required=True, help="YouTube video URL or 11-character id")
     p.add_argument("--lang", choices=["it", "en"], default="it", help="summary language")
-    p.add_argument("--format", choices=["md", "json", "html"], default="md")
+    p.add_argument("--format", choices=FORMATS, default="md")
     p.add_argument("--out", help="output file (default: output/<id>_<lang>_<prompt>.<format>)")
     p.set_defaults(func=cmd_analyze)
 
@@ -411,7 +414,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("show", help="reopen a saved report, without new LLM calls")
     p.add_argument("id", type=int, help="report id from `history`")
-    p.add_argument("--format", choices=["md", "json", "html"], default="md")
+    p.add_argument("--format", choices=FORMATS, default="md")
     p.add_argument("--out", help="output file (default: output/<id>_<lang>_<prompt>.<format>)")
     p.set_defaults(func=cmd_show)
 

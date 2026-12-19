@@ -1,10 +1,13 @@
 import { useQuery } from '@tanstack/react-query'
 import {
+  Braces,
   Check,
   Clock,
   Copy,
   Download,
   ExternalLink,
+  FileCode,
+  FileText,
   Globe,
   List,
   Loader2,
@@ -173,12 +176,20 @@ function Toolbar({ report, reportId }: { report: Report; reportId: number }) {
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start">
           <DropdownMenuItem asChild>
+            <a href={reportFileUrl(reportId, 'pdf')} download>
+              <FileText />
+              PDF
+            </a>
+          </DropdownMenuItem>
+          <DropdownMenuItem asChild>
             <a href={reportFileUrl(reportId, 'md')} download>
+              <FileCode />
               Markdown (.md)
             </a>
           </DropdownMenuItem>
           <DropdownMenuItem asChild>
             <a href={reportFileUrl(reportId, 'json')} download>
+              <Braces />
               JSON
             </a>
           </DropdownMenuItem>

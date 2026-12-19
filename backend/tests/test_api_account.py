@@ -69,12 +69,17 @@ def test_report_download_as_a_file(client, fake_youtube, fake_llm):
     inline = client.get(f"/api/history/{report_id}?format=md")
     assert "content-disposition" not in inline.headers
 
-    for fmt, media in (("md", "text/markdown"), ("json", "application/json")):
+    for fmt, media in (
+        ("md", "text/markdown"),
+        ("json", "application/json"),
+        ("pdf", "application/pdf"),
+    ):
         r = client.get(f"/api/history/{report_id}?format={fmt}&download=true")
         assert r.status_code == 200
         assert r.headers["content-type"].startswith(media)
         assert r.headers["content-disposition"] == f'attachment; filename="{VIDEO_ID}_it.{fmt}"'
     assert client.get(f"/api/history/{report_id}?format=json&download=true").json()["video"]
+    assert client.get(f"/api/history/{report_id}?format=pdf").content.startswith(b"%PDF-")
 
 
 # --- Current user and errors ----------------------------------------------------

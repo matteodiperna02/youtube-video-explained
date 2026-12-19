@@ -187,7 +187,7 @@ sequenceDiagram
     F->>D: history entry (Phase 5)
     F-->>S: shared["output"]
     S-->>C: rendered report, or AnalysisError
-    C-->>U: Markdown, HTML or JSON file, or error message
+    C-->>U: Markdown, HTML, JSON or PDF file, or error message
 ```
 
 ### 2.2 Web analysis (Phase 6, frontend of TODO item 2)

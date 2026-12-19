@@ -23,11 +23,13 @@ dependencies = [
     "uvicorn[standard]>=0.57.0",
     "python-multipart>=0.0.34",
     "pillow>=11",
+    "fpdf2>=2.8",
 ]
 
 [dependency-groups]
 dev = [
     "httpx>=0.29.0",
+    "pypdf>=5",
     "pytest>=8",
     "ruff>=0.8",
 ]

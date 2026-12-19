@@ -1,4 +1,4 @@
-"""Render the canonical report (JSON) as Markdown, HTML or JSON text."""
+"""Render the canonical report (JSON) as Markdown, HTML, JSON text or PDF bytes."""
 
 from pathlib import Path
 
@@ -54,9 +54,17 @@ _env = Environment(
 _env.filters["timestamp"] = format_timestamp
 
 
-def render_report(report: Report | dict, fmt: str) -> str:
+FORMATS = ("md", "json", "html", "pdf")
+
+
+def render_report(report: Report | dict, fmt: str) -> str | bytes:
+    """Text for md, json and html; bytes for pdf."""
     if isinstance(report, dict):
         report = Report.model_validate(report)
+    if fmt == "pdf":
+        from app.utils.render_pdf import render_report_pdf  # fpdf2 only when asked
+
+        return render_report_pdf(report, LABELS[report.summary.language])
     if fmt == "json":
         return report.model_dump_json(indent=2)
     if fmt not in ("md", "html"):

@@ -796,7 +796,7 @@
           "history"
         ],
         "summary": "A saved report",
-        "description": "Only reports in your history. No YouTube or LLM calls.",
+        "description": "Only reports in your history. No YouTube or LLM calls.\n\n`pdf` has the look of the report page (A4, clickable timestamps, bookmarks).",
         "operationId": "get_report_api_history__report_id__get",
         "security": [
           {
@@ -827,7 +827,8 @@
               "enum": [
                 "json",
                 "md",
-                "html"
+                "html",
+                "pdf"
               ],
               "type": "string",
               "default": "json",
@@ -849,7 +850,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The report: JSON (canonical), Markdown or standalone HTML page",
+            "description": "The report: JSON (canonical), Markdown, standalone HTML page or PDF",
             "content": {
               "application/json": {
                 "schema": {
@@ -857,7 +858,13 @@
                 }
               },
               "text/markdown": {},
-              "text/html": {}
+              "text/html": {},
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
             }
           },
           "401": {
