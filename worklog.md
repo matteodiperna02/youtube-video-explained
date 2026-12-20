@@ -1073,10 +1073,15 @@ Plan: `docs/plan_files/PLAN-2-frontend-backend-split.md`. Author's choices (2026
 
 - Frontend: 90 green tests. New `logout` tests in `auth.test.tsx` (3 tests): logout from `/history` and from `/` lands on `/` with the landing page; logout lands on `/` also when the call fails. The `/` test fails on the old code. `tsc`, oxlint, Prettier and build clean.
 
-## TODO item 12 - Demo of the app in the documentation (implemented)
+## TODO item 13 - Demo of the app in the documentation (implemented)
 
 - New `docs/demo.md`: a complete tour of the app in 19 steps, each with a screenshot, what to do and what to look at; a note says which data are real (the full report, made by the app) and which are sample data (other videos, analysis in progress, Analytics numbers).
-- `README.md`: new "Demo" section after the introduction (six screenshots with captions, link to the tour), contents renumbered, `docs/demo.md` in the documentation table, row "TODO 12" in the Phases table; "Export as PDF, Markdown, …" fixed (PDF was missing).
+- `README.md`: new "Demo" section after the introduction (six screenshots with captions, link to the tour), contents renumbered, `docs/demo.md` in the documentation table, row "TODO 13" in the Phases table; "Export as PDF, Markdown, …" fixed (PDF was missing).
 - Screenshots: 20 PNG in `docs/images/demo/` (1280 × 800, Analytics 1280 × 1040, Settings 1280 × 1110, phone 390 × 844; about 3.4 MB). Headless Chromium on the Vite dev server, API answered by a script (no backend, no paid call); the PDF page rendered with PyMuPDF from the real report.
 - Interface fixes found while taking them: Download menu wide enough for "Markdown (.md)" on one line (`ReportPage.tsx`); the "Move to a project" menu keeps 8 px from the screen edge (`VideoActions.tsx`); the phone drawer puts the focus on itself when it opens, so the "New project" tooltip no longer pops up (`AppShell.tsx`).
+
+## TODO.md tidied up (2026-12-20)
+
+- Two items were numbered 12: the logout fix stays 12, the demo becomes 13 (README Phases table and this worklog updated).
+- The short note on questions with sources became item 14, "Questions on a report, with the sources of the video (RAG)": what the user gets (questions answered only from the video, with clickable timestamps; a "Sources" section with the description links and the works named in the speech, each with its moment), five open questions for the author (web search for missing links, when to extract the sources, language of the answers, limits, old reports) and the context for its plan (data already saved, whole transcript in the prompt vs classic RAG with embeddings, new tables and API, costs in the log, tests, docs). To do after items 9-11; plan file still to write.
 

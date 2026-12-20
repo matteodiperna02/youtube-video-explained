@@ -4,7 +4,7 @@ Turn any YouTube video into a clear, structured report: a short overview, the ke
 
 Built step by step with [PocketFlow](https://github.com/The-Pocket/PocketFlow) (LLM workflows), Python, FastAPI and MySQL on the backend, and React + TypeScript on the frontend. Every phase, from requirements to deploy, is documented in this repository.
 
-> **Status:** Phase 7 implemented, then the frontend and backend split and the TODO items 1-8: a React + TypeScript single-page app ([`frontend/`](frontend/)) on top of a FastAPI JSON API ([`backend/`](backend/)), MySQL 8, accounts, per-user history, projects, PDF export, live analysis progress, a personal Analytics page and a log of every LLM call. 303 backend tests and 90 frontend tests; a screenshot tour in [docs/demo.md](docs/demo.md). Real-video checks are pending (the checklists are in `TODO.md`, kept out of git). Next: Phase 8, tests and CI; then user roles and the admin area (TODO items 9-11), deploy and release. Full table: [Phases](#phases).
+> **Status:** Phase 7 implemented, then the frontend and backend split and the TODO items 1-8: a React + TypeScript single-page app ([`frontend/`](frontend/)) on top of a FastAPI JSON API ([`backend/`](backend/)), MySQL 8, accounts, per-user history, projects, PDF export, live analysis progress, a personal Analytics page and a log of every LLM call. 303 backend tests and 90 frontend tests; a screenshot tour in [docs/demo.md](docs/demo.md). Real-video checks are pending (the checklists are in `TODO.md`, kept out of git). Next: Phase 8, tests and CI; then user roles and the admin area (TODO items 9-11), questions on a report with its sources (TODO 14), deploy and release. Full table: [Phases](#phases).
 
 ## Contents
 
@@ -401,11 +401,13 @@ Each phase has a page in [`docs/phases/`](docs/phases/) and a git tag. The rows 
 | TODO 6 | Divider above "Recent" in the sidebar | Implemented, browser check pending | [worklog](worklog.md) |
 | TODO 7 | Rename, delete and group videos in projects | Implemented, browser check pending | [worklog](worklog.md) |
 | TODO 8 | Favicon from the header logo | Implemented, browser check pending | [worklog](worklog.md) |
-| TODO 12 | Demo in the documentation (screenshots of every step) | Implemented | [demo](docs/demo.md) |
+| TODO 12 | Logout lands on the landing page from any page | Fixed, browser check pending | [worklog](worklog.md) |
+| TODO 13 | Demo in the documentation (screenshots of every step) | Implemented | [demo](docs/demo.md) |
 | 8 | Tests and CI (coverage, pre-commit, GitHub Actions) | To do | [roadmap](docs/phases/complete-roadmap.md) |
 | TODO 9 | User roles: normal user and admin | To do, plan to write | |
 | TODO 10 | Analytics of a normal user limited to their own | Done since TODO 5; test to add with the roles | |
 | TODO 11 | Admin: analytics of all users and observability of the AI costs | To do after TODO 9, plan to write | |
+| TODO 14 | Questions on a report with the sources cited by the video (RAG) | To do after TODO 9-11, plan to write | |
 | 9 | Deploy (Docker image, hosting, HTTPS, YouTube proxy, monitoring) | To do | [roadmap](docs/phases/complete-roadmap.md) |
 | 10 | Final docs and release `v1.0` | To do | [roadmap](docs/phases/complete-roadmap.md) |
 
