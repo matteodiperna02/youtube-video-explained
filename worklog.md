@@ -1086,7 +1086,7 @@ Plan: `docs/plan_files/PLAN-2-frontend-backend-split.md`. Author's choices (2026
 - The short note on questions with sources became item 14, "Questions on a report, with the sources of the video (RAG)": what the user gets (questions answered only from the video, with clickable timestamps; a "Sources" section with the description links and the works named in the speech, each with its moment), five open questions for the author (web search for missing links, when to extract the sources, language of the answers, limits, old reports) and the context for its plan (data already saved, whole transcript in the prompt vs classic RAG with embeddings, new tables and API, costs in the log, tests, docs). To do after items 9-11; plan file still to write.
 
 
-## Phase 8 - Tests and CI (implemented, first CI run on GitHub pending)
+## Phase 8 - Tests and CI (done)
 
 Phase page: [docs/phases/08-tests-ci.md](docs/phases/08-tests-ci.md).
 
@@ -1114,5 +1114,4 @@ Phase page: [docs/phases/08-tests-ci.md](docs/phases/08-tests-ci.md).
 
 **Left**
 
-- `pre-commit run --all-files` and the push: git on this machine needs the Xcode license accepted first (`sudo xcodebuild -license`).
-- After the push: the three CI jobs green on GitHub.
+- Nothing. `pre-commit run --all-files` passed (`.patch` files left out of the whitespace hooks: their trailing spaces are part of the format); first CI run on GitHub (commit `f5fa5b6`) green in all three jobs.

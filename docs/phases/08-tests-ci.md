@@ -1,6 +1,6 @@
 # Phase 8: Tests and CI
 
-**Status: implemented and tested locally.** 346 backend tests and 1 browser test, 95 frontend tests, all green; coverage 97% on the backend and 91% (lines) on the frontend. The GitHub Actions workflow is checked with `actionlint`; its first run on GitHub happens with the push of this phase. No paid call: OpenAI and YouTube are always replaced by fakes or recorded answers.
+**Status: done.** 346 backend tests and 1 browser test, 95 frontend tests, all green; coverage 97% on the backend and 91% (lines) on the frontend. The GitHub Actions workflow passes `actionlint`, and its first run on GitHub (commit `f5fa5b6`) was green in all three jobs. No paid call: OpenAI and YouTube are always replaced by fakes or recorded answers.
 
 ## 1. Goal
 
@@ -70,5 +70,4 @@ uvx pre-commit run --all-files
 
 ## 8. Left to the author
 
-- [ ] After the push: the three jobs green on GitHub (Actions tab).
 - [ ] `uvx pre-commit install` in your clone, so the hooks run before each commit.

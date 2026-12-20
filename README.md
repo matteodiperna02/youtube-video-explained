@@ -410,7 +410,7 @@ Each phase has a page in [`docs/phases/`](docs/phases/) and a git tag. The rows 
 | TODO 8 | Favicon from the header logo | Implemented, browser check pending | [worklog](worklog.md) |
 | TODO 12 | Logout lands on the landing page from any page | Fixed, browser check pending | [worklog](worklog.md) |
 | TODO 13 | Demo in the documentation (screenshots of every step) | Implemented | [demo](docs/demo.md) |
-| 8 | Tests and CI (coverage, pre-commit, GitHub Actions) | Implemented, first CI run on GitHub pending | [08-tests-ci](docs/phases/08-tests-ci.md) |
+| 8 | Tests and CI (coverage, pre-commit, GitHub Actions) | Done, CI green | [08-tests-ci](docs/phases/08-tests-ci.md) |
 | TODO 9 | User roles: normal user and admin | To do, plan to write | |
 | TODO 10 | Analytics of a normal user limited to their own | Done since TODO 5; test to add with the roles | |
 | TODO 11 | Admin: analytics of all users and observability of the AI costs | To do after TODO 9, plan to write | |

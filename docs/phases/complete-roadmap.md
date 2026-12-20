@@ -201,7 +201,7 @@ Status: implemented and tested ([07-web-frontend.md](07-web-frontend.md)). The e
 
 Exit criterion: green CI, core coverage above 70%.
 
-Status: implemented ([08-tests-ci.md](08-tests-ci.md)). Coverage 97% backend (floor 90%) and 91% frontend lines; integration tests with the real OpenAI SDK on recorded answers; a Playwright browser test on the built app; pre-commit and a GitHub Actions workflow with MySQL. The new tests found two bugs in the cost of failed LLM calls, now fixed. First CI run on GitHub with the push of this phase.
+Status: done ([08-tests-ci.md](08-tests-ci.md)). Coverage 97% backend (floor 90%) and 91% frontend lines; integration tests with the real OpenAI SDK on recorded answers; a Playwright browser test on the built app; pre-commit and a GitHub Actions workflow with MySQL. The new tests found two bugs in the cost of failed LLM calls, now fixed. First CI run on GitHub green.
 
 ### Phase 9: Deploy
 
