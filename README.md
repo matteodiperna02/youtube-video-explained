@@ -4,7 +4,7 @@ Turn any YouTube video into a clear, structured report: a short overview, the ke
 
 Built step by step with [PocketFlow](https://github.com/The-Pocket/PocketFlow) (LLM workflows), Python, FastAPI and MySQL on the backend, and React + TypeScript on the frontend. Every phase, from requirements to deploy, is documented in this repository.
 
-> **Status:** Phase 7 implemented, then the frontend and backend split and the TODO items 1-8: a React + TypeScript single-page app ([`frontend/`](frontend/)) on top of a FastAPI JSON API ([`backend/`](backend/)), MySQL 8, accounts, per-user history, projects, PDF export, live analysis progress, a personal Analytics page and a log of every LLM call. 303 backend tests and 90 frontend tests; a screenshot tour in [docs/demo.md](docs/demo.md). Real-video checks are pending (the checklists are in `TODO.md`, kept out of git). Next: Phase 8, tests and CI; then user roles and the admin area (TODO items 9-11), questions on a report with its sources (TODO 14), deploy and release. Full table: [Phases](#phases).
+> **Status:** Phase 7 implemented, then the frontend and backend split and the TODO items 1-8: a React + TypeScript single-page app ([`frontend/`](frontend/)) on top of a FastAPI JSON API ([`backend/`](backend/)), MySQL 8, accounts, per-user history, projects, PDF export, live analysis progress, a personal Analytics page and a log of every LLM call. 346 backend tests, 95 frontend tests and a browser test, run by GitHub Actions on every push (coverage 97% backend, 91% frontend); a screenshot tour in [docs/demo.md](docs/demo.md). Real-video checks are pending (the checklists are in `TODO.md`, kept out of git). Phase 8 (tests and CI) is done. Next: user roles and the admin area (TODO items 9-11), questions on a report with its sources (TODO 14), deploy and release. Full table: [Phases](#phases).
 
 ## Contents
 
@@ -98,7 +98,7 @@ The CLI calls the same services directly. Details: [docs/architecture.md](docs/a
 | Backend | Python 3.12 (managed by [uv](https://docs.astral.sh/uv/)), FastAPI, Uvicorn, SQLAlchemy 2, Alembic, PyMySQL, Argon2, Pillow, Jinja2 (report exports), fpdf2 with the Geist fonts (PDF export) |
 | Database | MySQL 8.4 in Docker; without it, files (CLI only); SQLite in the tests |
 | Frontend | React 19, TypeScript 5.9 (strict), Vite 8, Tailwind CSS v4, shadcn/ui, React Router, TanStack Query, `openapi-fetch` + `openapi-typescript`, i18next, react-hook-form + zod, sonner, lucide-react |
-| Tests and quality | pytest, ruff; Vitest, Testing Library, MSW, oxlint, Prettier |
+| Tests and quality | pytest, pytest-cov, Playwright (browser test), ruff; Vitest with v8 coverage, Testing Library, MSW, oxlint, Prettier; pre-commit; GitHub Actions |
 
 ## Quick start
 
@@ -230,13 +230,15 @@ uv sync                                 # create .venv and install dependencies
 uv run alembic upgrade head             # apply the migrations
 uv run uvicorn app.web.main:create_app --factory --reload   # API on http://127.0.0.1:8000
 uv run pytest                           # tests (SQLite; also MySQL when TEST_DATABASE_URL is set)
+uv run pytest --cov                     # with coverage (fails under 90%)
+uv run --group e2e pytest -m e2e        # browser test on frontend/dist (npm run build first; once: uv run --group e2e playwright install chromium)
 uv run ruff check . && uv run ruff format .
 uv run python -m app.utils.call_llm     # one real LLM call, to check the key (costs a fraction of a cent)
 uv run alembic revision --autogenerate -m "<what changes>"   # after changing app/db/models.py
 uv run alembic check                    # models and migrations agree
 ```
 
-The tests make no network calls and no paid calls: YouTube and OpenAI are replaced by fakes.
+The tests make no network calls and no paid calls: YouTube and OpenAI are replaced by fakes or recorded answers.
 
 ### Frontend (`frontend/`)
 
@@ -246,11 +248,16 @@ npm ci                                  # install dependencies
 npm run dev                             # http://127.0.0.1:5173 (needs the API on :8000)
 npm test                                # Vitest + Testing Library; the API is answered by MSW
 npm run test:watch
+npm run test:coverage                   # with coverage floors; HTML report in coverage/
 npm run typecheck                       # tsc, strict
 npm run lint                            # oxlint
 npm run format                          # Prettier (format:check in CI)
 npm run build                           # dist/
 ```
+
+### Checks before a commit and in CI
+
+`uvx pre-commit install` (from the repo root) runs Ruff, Prettier, oxlint and a few file checks before each commit; `uvx pre-commit run --all-files` runs them on everything. GitHub Actions ([ci.yml](.github/workflows/ci.yml)) runs the backend on SQLite and MySQL with the migrations check, the frontend checks and build, and the browser test, on every push to `main` and every pull request. Details: [08-tests-ci.md](docs/phases/08-tests-ci.md).
 
 The Vite dev server forwards `/api`, `/docs` and `/openapi.json` to the API (`BACKEND_URL`, default `http://127.0.0.1:8000`), so the browser sees one origin and cookies work exactly as in production. More conventions in [`frontend/README.md`](frontend/README.md): API calls, texts and translations, components, tests.
 
@@ -403,7 +410,7 @@ Each phase has a page in [`docs/phases/`](docs/phases/) and a git tag. The rows 
 | TODO 8 | Favicon from the header logo | Implemented, browser check pending | [worklog](worklog.md) |
 | TODO 12 | Logout lands on the landing page from any page | Fixed, browser check pending | [worklog](worklog.md) |
 | TODO 13 | Demo in the documentation (screenshots of every step) | Implemented | [demo](docs/demo.md) |
-| 8 | Tests and CI (coverage, pre-commit, GitHub Actions) | To do | [roadmap](docs/phases/complete-roadmap.md) |
+| 8 | Tests and CI (coverage, pre-commit, GitHub Actions) | Implemented, first CI run on GitHub pending | [08-tests-ci](docs/phases/08-tests-ci.md) |
 | TODO 9 | User roles: normal user and admin | To do, plan to write | |
 | TODO 10 | Analytics of a normal user limited to their own | Done since TODO 5; test to add with the roles | |
 | TODO 11 | Admin: analytics of all users and observability of the AI costs | To do after TODO 9, plan to write | |

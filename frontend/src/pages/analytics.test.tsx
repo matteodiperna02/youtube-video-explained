@@ -3,7 +3,7 @@ import { screen, within } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
 import { describe, expect, it } from 'vitest'
 
-import { analytics } from '@/test/fixtures'
+import { analytics, errorBody } from '@/test/fixtures'
 import { location, renderApp } from '@/test/render'
 import { server } from '@/test/server'
 
@@ -73,5 +73,62 @@ describe('analytics page', () => {
     )
     renderApp('/analytics')
     expect(await screen.findByText('The analysis log is off')).toBeInTheDocument()
+  })
+
+  it('shows months past 92 days', async () => {
+    const days = Array.from({ length: 120 }, (_, i) => {
+      const d = new Date(Date.UTC(2026, 7, 22 + i))
+      return { date: d.toISOString().slice(0, 10), done: i % 3, cached: 0, error: 0 }
+    })
+    server.use(
+      http.get('*/api/analytics', () =>
+        HttpResponse.json(analytics({ days: null, start: days[0].date, per_day: days })),
+      ),
+    )
+    renderApp('/analytics?period=all')
+    const months = await screen.findByRole('list', { name: 'Analyses per month' })
+    expect(within(months).getAllByRole('listitem')).toHaveLength(5) // Aug to Dec
+    expect(screen.getByRole('radio', { name: 'All' })).toBeChecked()
+  })
+
+  it('says when the numbers could not be loaded, and tries again', async () => {
+    let calls = 0
+    server.use(
+      http.get('*/api/analytics', () => {
+        calls += 1
+        return calls === 1
+          ? HttpResponse.json(errorBody('internal_error', 'Boom'), { status: 500 })
+          : HttpResponse.json(analytics())
+      }),
+    )
+    const { user } = renderApp('/analytics')
+    expect(await screen.findByText('The analytics could not be loaded.')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByText('Videos analyzed')).toBeInTheDocument()
+  })
+
+  it('a period without analyses keeps the totals and says so in the chart', async () => {
+    server.use(
+      http.get('*/api/analytics', () =>
+        HttpResponse.json(
+          analytics({
+            new: 0,
+            cached: 0,
+            failed: 0,
+            avg_seconds: null,
+            avg_cost_usd: null,
+            per_day: analytics().per_day.map((d) => ({ ...d, done: 0, cached: 0, error: 0 })),
+            failures: [],
+            languages: [],
+          }),
+        ),
+      ),
+    )
+    renderApp('/analytics')
+    expect(await screen.findByText('No analyses in this period.')).toBeInTheDocument()
+    expect(screen.getByText('No failed analyses in this period.')).toBeInTheDocument()
+    expect(screen.getByText('No reports in this period.')).toBeInTheDocument()
+    expect(screen.getByText('No new analyses')).toBeInTheDocument()
+    expect(screen.queryByText('Show as a table')).not.toBeInTheDocument()
   })
 })

@@ -230,8 +230,10 @@ export function useLogout() {
     mutationFn: async () => {
       unwrap(await api.POST('/api/auth/logout'))
     },
-    onSettled: () => {
-      void navigate('/', { replace: true })
+    onSettled: async () => {
+      // Leave the private page first, rendered at once (`flushSync`): if it were still
+      // on screen when `me` becomes null, its guard would send to /login?next=….
+      await navigate('/', { replace: true, flushSync: true })
       // `me` is kept and set to null (not `clear()`): pages watching it, such as the one
       // at `/`, must see the change. Everything else of the previous user is removed.
       client.setQueryData(keys.me, null)

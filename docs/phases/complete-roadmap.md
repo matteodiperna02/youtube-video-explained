@@ -193,13 +193,15 @@ Status: implemented and tested ([07-web-frontend.md](07-web-frontend.md)). The e
 
 ### Phase 8: Tests and quality
 
-- [ ] 8.1 Unit tests of the utilities (URL parsing, chunking) and of the nodes, with simulated LLM and YouTube.
-- [ ] 8.2 Integration tests of the complete flow with recorded LLM responses.
-- [ ] 8.3 Database tests with a test MySQL in Docker.
-- [ ] 8.4 API tests (FastAPI client) and an end-to-end frontend test (Playwright, optional).
-- [ ] 8.5 Ruff, pre-commit, measured coverage, GitHub Actions on every push and pull request.
+- [x] 8.1 Unit tests of the utilities (URL parsing, chunking) and of the nodes, with simulated LLM and YouTube.
+- [x] 8.2 Integration tests of the complete flow with recorded LLM responses.
+- [x] 8.3 Database tests with a test MySQL in Docker.
+- [x] 8.4 API tests (FastAPI client) and an end-to-end frontend test (Playwright, optional).
+- [x] 8.5 Ruff, pre-commit, measured coverage, GitHub Actions on every push and pull request.
 
 Exit criterion: green CI, core coverage above 70%.
+
+Status: implemented ([08-tests-ci.md](08-tests-ci.md)). Coverage 97% backend (floor 90%) and 91% frontend lines; integration tests with the real OpenAI SDK on recorded answers; a Playwright browser test on the built app; pre-commit and a GitHub Actions workflow with MySQL. The new tests found two bugs in the cost of failed LLM calls, now fixed. First CI run on GitHub with the push of this phase.
 
 ### Phase 9: Deploy
 

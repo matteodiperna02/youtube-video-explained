@@ -31,7 +31,11 @@ dev = [
     "httpx>=0.29.0",
     "pypdf>=5",
     "pytest>=8",
+    "pytest-cov>=7.1.0",
     "ruff>=0.8",
+]
+e2e = [
+    "playwright>=1.50",
 ]
 tutorial = [
     "beautifulsoup4>=4.12",
@@ -49,3 +53,15 @@ extend-exclude = ["reference", "*.md"]
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["tests"]
+markers = ["e2e: browser test on the built frontend (Playwright); run with -m e2e"]
+addopts = "-m 'not e2e'"
+
+[tool.coverage.run]
+source = ["app"]
+omit = ["app/db/migrations/env.py"]  # run by Alembic in a subprocess-like context
+
+[tool.coverage.report]
+fail_under = 90  # Phase 8 asks for 70% on the core; the whole backend is above 95%
+show_missing = true
+skip_covered = true
+exclude_also = ['if __name__ == "__main__":']

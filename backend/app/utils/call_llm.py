@@ -5,18 +5,25 @@ come from environment variables (see .env.example), so they can change without
 touching any node.
 
 Every request is written to the analysis log (app/services/llm_log.py), whatever
-its outcome: `ok`, `incomplete`, `refused` or `api_error` (`rejected` is set later
-by the node whose validation refuses the answer). `step` and `chunk_index` say
-which part of the flow made the call.
+its outcome: `ok`, `incomplete`, `refused`, `rejected` or `api_error` (`rejected` is
+also set later by the node whose validation refuses the answer). `step` and
+`chunk_index` say which part of the flow made the call.
+
+Every answer is logged with its tokens and cost, also when it cannot be used: the
+SDK parses the structured output before we see the response, so a truncated or
+invalid JSON answer is read again from the raw HTTP body (`with_raw_response`).
 """
 
+import json
 import os
 import time
 from pathlib import Path
+from types import SimpleNamespace
+from typing import NoReturn
 
 from dotenv import load_dotenv
 from openai import AsyncOpenAI, OpenAI
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 from app.core.schemas import Usage
 from app.db.models import utcnow
@@ -150,9 +157,9 @@ class _CallLog:
             cached_input_tokens=cached,
             output_tokens=output_tokens,
             reasoning_tokens=reasoning,
-            cost_usd=cost_usd(self.model, input_tokens, cached, output_tokens)
-            if response is not None
-            else None,
+            # No answer (API error): no tokens, nothing billed; 0 (None for an unknown
+            # model), not "unknown", so the total of the run stays known.
+            cost_usd=cost_usd(self.model, input_tokens, cached, output_tokens),
             started_at=self.started_at,
             finished_at=utcnow(),
             duration_ms=round((time.perf_counter() - self.t0) * 1000),
@@ -160,6 +167,28 @@ class _CallLog:
             user_prompt=self.prompt,
             response_text=_response_text(response) if response is not None else None,
         )
+
+
+def _from_body(body: dict):
+    """The raw JSON of an answer, read like an SDK response by the helpers above."""
+    response = json.loads(json.dumps(body), object_hook=lambda d: SimpleNamespace(**d))
+    response.output_text = "".join(
+        part.text
+        for item in getattr(response, "output", None) or []
+        for part in getattr(item, "content", None) or []
+        if getattr(part, "type", None) == "output_text"
+    )
+    return response
+
+
+def _unparsable(body: dict, call: "_CallLog", error: ValidationError) -> NoReturn:
+    """The SDK could not parse the structured output: log the answer with its tokens
+    and cost (truncated: `incomplete`; complete but invalid: `rejected`) and raise."""
+    response = _from_body(body)
+    _incomplete(response, call)
+    detail = f"Invalid structured output: {error.errors()[0].get('msg', error)}"
+    call.write("rejected", response, detail)
+    raise LLMError(detail)
 
 
 def _incomplete(response, call: _CallLog) -> None:
@@ -232,7 +261,7 @@ def call_llm_structured[T: BaseModel](
         schema=schema,
     )
     try:
-        response = _get_client().responses.parse(
+        raw = _get_client().responses.with_raw_response.parse(
             model=model,
             input=prompt,
             text_format=schema,
@@ -242,6 +271,10 @@ def call_llm_structured[T: BaseModel](
     except Exception as exc:
         call.write("api_error", error=repr(exc))
         raise
+    try:
+        response = raw.parse()
+    except ValidationError as exc:
+        _unparsable(raw.http_response.json(), call, exc)
     return _parsed(response, model, call)
 
 
@@ -269,18 +302,22 @@ async def acall_llm_structured[T: BaseModel](
         max_output_tokens=max_output_tokens,
         schema=schema,
     )
-    try:
-        async with AsyncOpenAI() as client:
-            response = await client.responses.parse(
+    async with AsyncOpenAI() as client:
+        try:
+            raw = await client.responses.with_raw_response.parse(
                 model=model,
                 input=prompt,
                 text_format=schema,
                 max_output_tokens=max_output_tokens,
                 **_common_kwargs(system),
             )
-    except Exception as exc:
-        call.write("api_error", error=repr(exc))
-        raise
+        except Exception as exc:
+            call.write("api_error", error=repr(exc))
+            raise
+        try:
+            response = raw.parse()  # `with_raw_response` objects parse synchronously
+        except ValidationError as exc:
+            _unparsable(raw.http_response.json(), call, exc)
     return _parsed(response, model, call)
 
 

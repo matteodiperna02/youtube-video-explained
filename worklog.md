@@ -1085,3 +1085,34 @@ Plan: `docs/plan_files/PLAN-2-frontend-backend-split.md`. Author's choices (2026
 - Two items were numbered 12: the logout fix stays 12, the demo becomes 13 (README Phases table and this worklog updated).
 - The short note on questions with sources became item 14, "Questions on a report, with the sources of the video (RAG)": what the user gets (questions answered only from the video, with clickable timestamps; a "Sources" section with the description links and the works named in the speech, each with its moment), five open questions for the author (web search for missing links, when to extract the sources, language of the answers, limits, old reports) and the context for its plan (data already saved, whole transcript in the prompt vs classic RAG with embeddings, new tables and API, costs in the log, tests, docs). To do after items 9-11; plan file still to write.
 
+
+## Phase 8 - Tests and CI (implemented, first CI run on GitHub pending)
+
+Phase page: [docs/phases/08-tests-ci.md](docs/phases/08-tests-ci.md).
+
+**What was done**
+
+- Backend coverage with `pytest-cov` (floor 90%, `[tool.coverage]` in `pyproject.toml`): 97.4%.
+- Frontend coverage with `@vitest/coverage-v8` (`npm run test:coverage`, floors 85/75/80/85): statements 90.9%, branches 81.0%, functions 88.9%, lines 91.8%. Five new tests (unknown page, broken API answer, months chart, retry after an error, empty period).
+- `tests/test_openai_integration.py` (20 tests): the real `openai` client, sync and async, on an `httpx.MockTransport` that replays Responses API bodies; the summary fixture is a real answer of report 1 (`tests/fixtures/openai/`, with a README on how it was built).
+- `tests/test_youtube.py` (23 tests): oEmbed and transcript adapters with every error mapped, file stores.
+- `tests/test_e2e.py` (marker `e2e`, Playwright): the built frontend on the real app with fakes; sign-up, analysis, report, PDF, cache, history, logout. Excluded from the default run.
+- `REQUIRE_MYSQL=1`: MySQL tests fail instead of being skipped when the database is missing (used in CI).
+- `.pre-commit-config.yaml` (file checks, Ruff, Prettier, oxlint) and `.github/workflows/ci.yml` (jobs backend with MySQL 8.4 and `alembic check`, frontend, e2e); the workflow passes `actionlint`.
+- `coverage.xml` added to `.gitignore`.
+
+**Bugs found and fixed** (`app/utils/call_llm.py`)
+
+- A truncated or invalid structured answer was logged as `api_error` with 0 tokens and no cost, because the SDK validates the JSON before returning. Now the call uses `with_raw_response`; on a parsing error the raw body is read and the call is logged as `incomplete` or `rejected` with its tokens and cost.
+- A call with no answer had `cost_usd = NULL`, which made the run total `NULL`. Now it costs 0; `NULL` only for a model with no known price (`docs/database.md` updated).
+- Frontend: logout from a private page sometimes landed on `/login?next=…` (the TODO 12 test failed about once in two runs with coverage). The router was already at `/` but React had not redrawn yet, so the private page saw `me = null` and its guard redirected. `useLogout` now awaits `navigate('/', { flushSync: true })` before ending the session; `RouterProvider` imported from `react-router/dom` (`main.tsx`, test `render.tsx`). 8 runs in a row green.
+
+**Checks**
+
+- Backend: 346 passed (also with `TZ=UTC` and `TZ=America/Los_Angeles`), `ruff` clean, coverage 97.43%. E2E: 1 passed after `npm run build`.
+- Frontend: 95 tests (also `TZ=UTC`, `Pacific/Auckland`), coverage floors passed; typecheck, oxlint, Prettier and build clean.
+
+**Left**
+
+- `pre-commit run --all-files` and the push: git on this machine needs the Xcode license accepted first (`sudo xcodebuild -license`).
+- After the push: the three CI jobs green on GitHub.

@@ -65,6 +65,7 @@ class FakeOpenAI:
         self.notes = list(notes)
         self.count = {"Summary": 0, "ChunkNotes": 0}
         self.responses = self
+        self.with_raw_response = SimpleNamespace(parse=lambda **kw: Raw(self.parse(**kw)))
 
     def parse(self, *, text_format, **kwargs):
         name = text_format.__name__
@@ -78,10 +79,21 @@ class FakeOpenAI:
         return response(answer.model_copy(deep=True), n=sum(self.count.values()))
 
 
+class Raw:
+    """What `with_raw_response.parse` returns: `.parse()` gives the response."""
+
+    def __init__(self, response):
+        self.response = response
+
+    def parse(self):
+        return self.response
+
+
 class FakeAsyncOpenAI:
     def __init__(self, sync: FakeOpenAI):
         self.sync = sync
         self.responses = self
+        self.with_raw_response = self
 
     def __call__(self):
         return self
@@ -93,7 +105,7 @@ class FakeAsyncOpenAI:
         return False
 
     async def parse(self, **kwargs):
-        return self.sync.parse(**kwargs)
+        return Raw(self.sync.parse(**kwargs))
 
 
 @pytest.fixture
@@ -231,7 +243,8 @@ def test_incomplete_refused_and_api_errors_are_logged(db, openai):
     assert refused.status == "refused"
     assert payload(db, refused.id).response_text == "I can't help with that."
     assert api_error.status == "api_error" and "read timeout" in api_error.error
-    assert api_error.response_id is None and api_error.cost_usd is None
+    # No answer: no tokens and nothing billed, so the total of the run stays known
+    assert api_error.response_id is None and float(api_error.cost_usd) == 0
     assert payload(db, api_error.id).response_text is None
     assert [c.attempt for c in (incomplete, refused, api_error)] == [1, 2, 3]
     [r] = runs(db)

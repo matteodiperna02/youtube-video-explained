@@ -178,15 +178,17 @@ def alembic_config(url: str) -> Config:
 @pytest.fixture(scope="session")
 def mysql_engine():
     url = os.getenv("TEST_DATABASE_URL")
+    # In CI (REQUIRE_MYSQL=1) a missing MySQL fails the run instead of skipping its tests.
+    skip = pytest.fail if os.getenv("REQUIRE_MYSQL") == "1" else pytest.skip
     if not url:
-        pytest.skip("TEST_DATABASE_URL not set")
+        skip("TEST_DATABASE_URL not set")
     if not (make_url(url).database or "").endswith("_test"):
         pytest.fail("TEST_DATABASE_URL must point to a database whose name ends in _test")
     engine = make_engine(url)
     try:
         engine.connect().close()
     except OperationalError:
-        pytest.skip("MySQL not reachable (docker compose up -d db)")
+        skip("MySQL not reachable (docker compose up -d db)")
     cfg = alembic_config(url)
     command.downgrade(cfg, "base")  # start from an empty schema, then apply every migration
     command.upgrade(cfg, "head")

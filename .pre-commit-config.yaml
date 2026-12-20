@@ -1,0 +1,43 @@
+# Checks run on the staged files at every `git commit` (Phase 8).
+# Install once: `uvx pre-commit install`. Run on everything: `uvx pre-commit run --all-files`.
+# The same checks (and the tests) run in GitHub Actions: .github/workflows/ci.yml.
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-merge-conflict
+      - id: check-yaml
+      - id: check-toml
+      - id: detect-private-key
+      - id: check-added-large-files
+        args: [--maxkb=1024]
+      - id: end-of-file-fixer
+        exclude: ^(frontend/openapi\.json|frontend/src/api/schema\.d\.ts|reference/)|\.patch$
+      - id: trailing-whitespace
+        args: [--markdown-linebreak-ext=md]
+        exclude: ^(frontend/src/api/schema\.d\.ts|reference/)|\.patch$
+
+  # Backend: same ruff version as backend/uv.lock; settings from backend/pyproject.toml
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.7
+    hooks:
+      - id: ruff-check
+        args: [--fix]
+        files: ^backend/
+      - id: ruff-format
+        files: ^backend/
+
+  # Frontend: the project's own Prettier and oxlint (frontend/node_modules)
+  - repo: local
+    hooks:
+      - id: prettier
+        name: prettier (frontend)
+        language: system
+        entry: bash -c 'cd frontend && npx --no-install prettier --write --ignore-unknown "${@#frontend/}"' --
+        files: ^frontend/
+        exclude: ^frontend/(openapi\.json|package-lock\.json|src/api/schema\.d\.ts|src/components/ui/)
+      - id: oxlint
+        name: oxlint (frontend)
+        language: system
+        entry: bash -c 'cd frontend && npx --no-install oxlint "${@#frontend/}"' --
+        files: ^frontend/src/.*\.(ts|tsx)$

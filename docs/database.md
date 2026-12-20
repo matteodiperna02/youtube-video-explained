@@ -382,7 +382,7 @@ Indexes: `ix_analysis_runs_user_id_started_at` (analytics of one user, TODO item
 | `error` | `TEXT` *null* | Reason: validation message, `incomplete_details`, exception. |
 | `response_id` | `VARCHAR(128)` *null* | OpenAI response id, to find the call in the provider's dashboard. |
 | `input_tokens`, `cached_input_tokens`, `output_tokens`, `reasoning_tokens` | `INT` | Cached tokens are part of the input, reasoning tokens part of the output. |
-| `cost_usd` | `DECIMAL(10,6)` *null* | Cached input at its own price; *null* for an unknown model or an API error. |
+| `cost_usd` | `DECIMAL(10,6)` *null* | Cached input at its own price; 0 for an API error (no answer, nothing billed); *null* only for a model with no known price. |
 | `started_at`, `finished_at`, `duration_ms` | `DATETIME(6)`, `DATETIME(6)`, `INT` | |
 
 Indexes: `ix_llm_calls_run_id_seq` (the calls of a run in order; also serves the FK), `ix_llm_calls_started_at`.
