@@ -182,7 +182,7 @@ function Toolbar({ report, reportId }: { report: Report; reportId: number }) {
             {t('Download')}
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="start">
+        <DropdownMenuContent align="start" className="min-w-44">
           <DropdownMenuItem asChild>
             <a href={reportFileUrl(reportId, 'pdf')} download>
               <FileText />

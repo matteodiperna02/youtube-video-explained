@@ -141,7 +141,17 @@ export function AppShell() {
         )}
         {user && (
           <Sheet open={drawerOpen} onOpenChange={setDrawerOpen}>
-            <SheetContent id="drawer" side="left" className="w-72 bg-sidebar p-0">
+            <SheetContent
+              id="drawer"
+              side="left"
+              className="w-72 bg-sidebar p-0 outline-none"
+              // Focus on the drawer itself, not on its first button: no tooltip pops up
+              // when it opens; Tab still reaches every link.
+              onOpenAutoFocus={(e) => {
+                e.preventDefault()
+                ;(e.currentTarget as HTMLElement).focus()
+              }}
+            >
               <SheetTitle className="sr-only">{t('Sidebar')}</SheetTitle>
               <SheetDescription className="sr-only">{t('Main')}</SheetDescription>
               <div className="flex h-14 items-center border-b px-4">

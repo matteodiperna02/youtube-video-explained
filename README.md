@@ -4,26 +4,42 @@ Turn any YouTube video into a clear, structured report: a short overview, the ke
 
 Built step by step with [PocketFlow](https://github.com/The-Pocket/PocketFlow) (LLM workflows), Python, FastAPI and MySQL on the backend, and React + TypeScript on the frontend. Every phase, from requirements to deploy, is documented in this repository.
 
-> **Status:** Phase 7 implemented, then the frontend and backend split and the TODO items 1-8: a React + TypeScript single-page app ([`frontend/`](frontend/)) on top of a FastAPI JSON API ([`backend/`](backend/)), MySQL 8, accounts, per-user history, projects, PDF export, live analysis progress, a personal Analytics page and a log of every LLM call. 303 backend tests and 87 frontend tests. Real-video checks are pending (the checklists are in `TODO.md`, kept out of git). Next: Phase 8, tests and CI; then user roles and the admin area (TODO items 9-11), deploy and release. Full table: [Phases](#phases).
+> **Status:** Phase 7 implemented, then the frontend and backend split and the TODO items 1-8: a React + TypeScript single-page app ([`frontend/`](frontend/)) on top of a FastAPI JSON API ([`backend/`](backend/)), MySQL 8, accounts, per-user history, projects, PDF export, live analysis progress, a personal Analytics page and a log of every LLM call. 303 backend tests and 90 frontend tests; a screenshot tour in [docs/demo.md](docs/demo.md). Real-video checks are pending (the checklists are in `TODO.md`, kept out of git). Next: Phase 8, tests and CI; then user roles and the admin area (TODO items 9-11), deploy and release. Full table: [Phases](#phases).
 
 ## Contents
 
-1. [Features](#features)
-2. [How it works](#how-it-works)
-3. [Tech stack](#tech-stack)
-4. [Quick start](#quick-start)
-5. [Configuration](#configuration)
-6. [Using the web app](#using-the-web-app)
-7. [Command line](#command-line)
-8. [Web API](#web-api)
-9. [Development](#development)
-10. [Database](#database)
-11. [Analysis log](#analysis-log)
-12. [Repository layout](#repository-layout)
-13. [Documentation](#documentation)
-14. [Phases](#phases)
-15. [Troubleshooting](#troubleshooting)
-16. [License](#license)
+1. [Demo](#demo)
+2. [Features](#features)
+3. [How it works](#how-it-works)
+4. [Tech stack](#tech-stack)
+5. [Quick start](#quick-start)
+6. [Configuration](#configuration)
+7. [Using the web app](#using-the-web-app)
+8. [Command line](#command-line)
+9. [Web API](#web-api)
+10. [Development](#development)
+11. [Database](#database)
+12. [Analysis log](#analysis-log)
+13. [Repository layout](#repository-layout)
+14. [Documentation](#documentation)
+15. [Phases](#phases)
+16. [Troubleshooting](#troubleshooting)
+17. [License](#license)
+
+## Demo
+
+Paste a link, follow the analysis, read the report. The complete tour, with a screenshot for every step (sign up, errors, downloads and PDF, history, projects, settings, dark theme, phone), is in **[docs/demo.md](docs/demo.md)**.
+
+| | |
+| --- | --- |
+| ![Home page: a YouTube link pasted, the video recognized, the summary language](docs/images/demo/03-new-analysis.png) | ![Analysis page: the real stages with their times, a long video summarized in parts](docs/images/demo/04-analysis-progress.png) |
+| **1. Paste a link.** The video is recognized as you type; choose the summary language. | **2. Follow the analysis.** The real stages with their times; long videos are summarized in parts. |
+| ![Report page: summary, actions and the video player with the table of contents](docs/images/demo/06-report.png) | ![Sections of the report, each with a timestamp that plays the video from that moment](docs/images/demo/07-report-sections.png) |
+| **3. Read the report.** Summary, key points and conclusions; copy it, download it (PDF, Markdown, JSON), or get it in the other language. | **4. Jump to any moment.** Each section has a timestamp that plays the video from there. |
+| ![Sidebar: rename, move to a project or delete a video](docs/images/demo/12-move-to-project.png) | ![Analytics: spending, hours of video, savings of the cache and analyses per day](docs/images/demo/15-analytics.png) |
+| **5. Organize.** Rename videos, group them in projects, delete them, search the history. | **6. Analytics.** What your analyses did and cost: spending, hours of video, savings of the cache, analyses per day. |
+
+Screenshots from the real app with a demo account: the report shown is a real one made by the app; the other videos and the numbers are sample data.
 
 ## Features
 
@@ -33,7 +49,7 @@ Built step by step with [PocketFlow](https://github.com/The-Pocket/PocketFlow) (
 - Summary in Italian or English, whatever the language of the video.
 - Videos up to 3 hours (`MAX_VIDEO_SECONDS`). Long videos are split into chunks and summarized in parallel (Map-Reduce): a 3-hour transcript takes about 30 seconds and $0.08.
 - Cache: a video is processed once per language and prompt version. Asking again, from any account, gives the saved report at no cost.
-- Export as Markdown, standalone HTML or JSON.
+- Export as PDF, Markdown, standalone HTML or JSON.
 
 **Web app**
 - Sign up and log in with email and password; profile picture; password change.
@@ -343,7 +359,7 @@ frontend/               React + TypeScript single-page app, built with Vite
 scripts/                start.sh, stop.sh
 docker/mysql/init/      creates the test database at the first MySQL start
 docker-compose.yml      MySQL for development and tests
-docs/                   architecture, design, database, one page per phase, plans
+docs/                   architecture, design, database, demo (images/demo/), one page per phase, plans
 reference/              PocketFlow material studied in Phase 0
 worklog.md              what was done in every phase, with decisions and checks
 ```
@@ -355,6 +371,7 @@ worklog.md              what was done in every phase, with decisions and checks
 | [docs/architecture.md](docs/architecture.md) | Layers and dependency rules, folders, frontend and backend (proxy, production serving, authentication, API contract), main sequences, data schema |
 | [docs/design.md](docs/design.md) | Requirements in short, the PocketFlow flow and its nodes, utilities, differences between design and implementation |
 | [docs/database.md](docs/database.md) | ER and logical schema, every column, constraints, sample rows |
+| [docs/demo.md](docs/demo.md) | Complete tour of the app, one screenshot per step |
 | [docs/phases/](docs/phases/) | One page per phase and the [complete roadmap](docs/phases/complete-roadmap.md) |
 | [docs/plan_files/](docs/plan_files/) | Plans of the work after Phase 7: [analysis log](docs/plan_files/PLAN-1-llm-log.md), [frontend and backend split](docs/plan_files/PLAN-2-frontend-backend-split.md) |
 | [worklog.md](worklog.md) | Everything done, phase by phase: decisions, differences from the plan, checks, what is left |
@@ -384,6 +401,7 @@ Each phase has a page in [`docs/phases/`](docs/phases/) and a git tag. The rows 
 | TODO 6 | Divider above "Recent" in the sidebar | Implemented, browser check pending | [worklog](worklog.md) |
 | TODO 7 | Rename, delete and group videos in projects | Implemented, browser check pending | [worklog](worklog.md) |
 | TODO 8 | Favicon from the header logo | Implemented, browser check pending | [worklog](worklog.md) |
+| TODO 12 | Demo in the documentation (screenshots of every step) | Implemented | [demo](docs/demo.md) |
 | 8 | Tests and CI (coverage, pre-commit, GitHub Actions) | To do | [roadmap](docs/phases/complete-roadmap.md) |
 | TODO 9 | User roles: normal user and admin | To do, plan to write | |
 | TODO 10 | Analytics of a normal user limited to their own | Done since TODO 5; test to add with the roles | |

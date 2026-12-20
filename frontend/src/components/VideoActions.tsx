@@ -311,7 +311,7 @@ function MoveMenu({
           </TooltipTrigger>
           <TooltipContent>{t('Move to a project')}</TooltipContent>
         </Tooltip>
-        <DropdownMenuContent align="end" className="w-56">
+        <DropdownMenuContent align="end" collisionPadding={8} className="w-56">
           <DropdownMenuLabel className="text-xs text-muted-foreground">
             {t('Move to a project')}
           </DropdownMenuLabel>
