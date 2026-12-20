@@ -1,6 +1,6 @@
 import { ChevronDown, Languages, LogOut, Moon, Settings } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { Link, useNavigate } from 'react-router'
+import { Link } from 'react-router'
 
 import type { User } from '@/api/client'
 import { useLogout } from '@/api/queries'
@@ -19,7 +19,6 @@ import { cn } from '@/lib/utils'
 
 export function UserMenu({ user }: { user: User }) {
   const { t } = useTranslation()
-  const navigate = useNavigate()
   const logout = useLogout()
   const { theme, language } = usePreferences()
   const dark = isDark(theme)
@@ -100,11 +99,7 @@ export function UserMenu({ user }: { user: User }) {
           </span>
         </div>
         <DropdownMenuSeparator />
-        <DropdownMenuItem
-          onSelect={() =>
-            logout.mutate(undefined, { onSettled: () => navigate('/', { replace: true }) })
-          }
-        >
+        <DropdownMenuItem onSelect={() => logout.mutate()}>
           <LogOut />
           {t('Log out')}
         </DropdownMenuItem>

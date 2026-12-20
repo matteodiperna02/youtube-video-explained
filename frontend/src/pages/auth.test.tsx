@@ -132,3 +132,31 @@ describe('register', () => {
     expect(await screen.findByText(/Your account is ready/)).toBeInTheDocument()
   })
 })
+
+describe('logout', () => {
+  // It used to land on /login?next=/history from a private page (the account menu that
+  // navigated had unmounted) and to keep the analysis form on / (stale `me` query).
+  it.each(['/history', '/'])('from %s lands on the landing page', async (path) => {
+    server.use(
+      http.post('*/api/auth/logout', () => {
+        loggedOut() // as the real server: the session is gone
+        return new HttpResponse(null, { status: 204 })
+      }),
+    )
+    const { router, user: u } = renderApp(path)
+    await u.click(await screen.findByRole('button', { name: 'Account menu' }))
+    await u.click(await screen.findByRole('menuitem', { name: 'Log out' }))
+    await waitFor(() => expect(location(router)).toBe('/'))
+    expect(
+      await screen.findByRole('heading', { name: 'Understand a YouTube video in a minute' }),
+    ).toBeInTheDocument()
+  })
+
+  it('lands on the landing page also when the call fails', async () => {
+    server.use(http.post('*/api/auth/logout', () => HttpResponse.error()))
+    const { router, user: u } = renderApp('/analytics')
+    await u.click(await screen.findByRole('button', { name: 'Account menu' }))
+    await u.click(await screen.findByRole('menuitem', { name: 'Log out' }))
+    await waitFor(() => expect(location(router)).toBe('/'))
+  })
+})

@@ -14,6 +14,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query'
 import { useCallback } from 'react'
+import { useNavigate } from 'react-router'
 
 import {
   type Analysis,
@@ -216,15 +217,25 @@ export function useRegister() {
   })
 }
 
+/** Logs out and lands on the landing page (`/`), from any page, also when the call fails.
+ * The navigation is here, not in a `mutate()` callback: the account menu that starts the
+ * logout unmounts as soon as the user is `null`, and TanStack Query drops the callbacks of
+ * an unmounted component (the user stayed on a private page and `RequireAuth` sent them to
+ * the login). Navigating before clearing the session, in the same tick, means the next
+ * render already has `/` and no user: no flash of the login page. */
 export function useLogout() {
   const client = useQueryClient()
+  const navigate = useNavigate()
   return useMutation({
     mutationFn: async () => {
       unwrap(await api.POST('/api/auth/logout'))
     },
     onSettled: () => {
-      client.clear() // nothing of the previous user stays in memory
+      void navigate('/', { replace: true })
+      // `me` is kept and set to null (not `clear()`): pages watching it, such as the one
+      // at `/`, must see the change. Everything else of the previous user is removed.
       client.setQueryData(keys.me, null)
+      client.removeQueries({ predicate: (q) => q.queryKey[0] !== 'me' })
     },
   })
 }

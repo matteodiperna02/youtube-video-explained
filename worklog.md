@@ -1059,3 +1059,24 @@ Plan: `docs/plan_files/PLAN-2-frontend-backend-split.md`. Author's choices (2026
 
 
 **README, after item 5:** status line brought up to date (TODO items 1-8, 303 + 87 tests), and the Phases table now lists every step of the roadmap in order: phases 0-7c, TODO items 1-8 (implemented, manual checks pending), Phase 8, TODO items 9-11 (roles, own analytics, admin and AI cost observability), Phases 9 and 10. Repository layout and table list mention projects and analytics.
+
+## TODO item 12 - Logout lands on the right home page (fixed, browser check pending)
+
+**Problem:** after "Log out" on the home page (`/`) the header showed "Log in" and "Sign up", but the page kept the analysis form of a logged-in user.
+
+**Causes and fix** (`frontend/src/api/queries.ts`, `useLogout`):
+
+- `client.clear()` removed every query, `me` included, and the `setQueryData(me, null)` after it made a new query: `HomeRoute` was still watching the removed one and never learned about the logout. Now `me` is set to `null` and only the other queries are removed (as login already did), so every page watching `me` re-renders.
+- The navigation to `/` was in the `mutate()` callback of `UserMenu`, which unmounts as soon as the user is `null`; TanStack Query drops the callbacks of an unmounted component. The navigation now lives in the hook's own `onSettled`, before the session state is cleared and in the same tick (no flash of the login page), also when the call fails. `UserMenu` just calls `logout.mutate()`.
+
+**Checks**
+
+- Frontend: 90 green tests. New `logout` tests in `auth.test.tsx` (3 tests): logout from `/history` and from `/` lands on `/` with the landing page; logout lands on `/` also when the call fails. The `/` test fails on the old code. `tsc`, oxlint, Prettier and build clean.
+
+## TODO item 12 - Demo of the app in the documentation (implemented)
+
+- New `docs/demo.md`: a complete tour of the app in 19 steps, each with a screenshot, what to do and what to look at; a note says which data are real (the full report, made by the app) and which are sample data (other videos, analysis in progress, Analytics numbers).
+- `README.md`: new "Demo" section after the introduction (six screenshots with captions, link to the tour), contents renumbered, `docs/demo.md` in the documentation table, row "TODO 12" in the Phases table; "Export as PDF, Markdown, …" fixed (PDF was missing).
+- Screenshots: 20 PNG in `docs/images/demo/` (1280 × 800, Analytics 1280 × 1040, Settings 1280 × 1110, phone 390 × 844; about 3.4 MB). Headless Chromium on the Vite dev server, API answered by a script (no backend, no paid call); the PDF page rendered with PyMuPDF from the real report.
+- Interface fixes found while taking them: Download menu wide enough for "Markdown (.md)" on one line (`ReportPage.tsx`); the "Move to a project" menu keeps 8 px from the screen edge (`VideoActions.tsx`); the phone drawer puts the focus on itself when it opens, so the "New project" tooltip no longer pops up (`AppShell.tsx`).
+
